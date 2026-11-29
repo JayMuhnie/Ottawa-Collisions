@@ -5,7 +5,7 @@ import FilterBar from "./FilterBar";
 import ReportPage from "./ReportPage";
 import {
   geocodeAddress, getUniqueYears, getUniqueTypes,
-  namedLocationCount, locationFeatureKeys, normalizeLocationKey,
+  namedLocationCount, locationFeatureKeys, normalizeLocationKey, saveFileAs,
 } from "./utils";
 import { selectInRadius, selectInPolygon, visibleCollisions, makeLatestGuard, outOfAreaKeys } from "./selection";
 
@@ -127,7 +127,7 @@ export default function App() {
   }, []); // eslint-disable-line
 
   // ── Save / load settings ─────────────────────────────────────────
-  const saveSettings = useCallback(() => {
+  const saveSettings = useCallback(async () => {
     try {
       const settings = {
         version: 1,
@@ -141,14 +141,10 @@ export default function App() {
           ? { boundary: { type: "polygon", vertices: polygon } }
           : {}),
       };
-      const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
       const date = new Date().toISOString().slice(0, 10);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `ottawa-collisions-settings-${date}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const result = await saveFileAs(JSON.stringify(settings, null, 2), `ottawa-collisions-settings-${date}.json`,
+        { mime: "application/json", ext: ".json", description: "Collision settings" });
+      if (result === "cancelled") return;   // user closed the Save dialog
       setSavedMsg("saved");
       setTimeout(() => setSavedMsg(""), 2000);
     } catch { setSavedMsg("error"); setTimeout(() => setSavedMsg(""), 2000); }
@@ -359,7 +355,7 @@ export default function App() {
           }}>{geocoding ? "…" : "SEARCH"}</button>
 
           {/* Save / Load settings */}
-          <button onClick={saveSettings} title="Save current boundary, filters and exclusions to browser storage" style={{
+          <button onClick={saveSettings} title="Save the current boundary, filters and exclusions to a settings file" style={{
             background: "rgba(255,255,255,0.05)", border: `1px solid ${border}`,
             borderRadius: 6, color: savedMsg === "saved" ? "#2ecc71" : "#c8d4e0",
             padding: "6px 12px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap",

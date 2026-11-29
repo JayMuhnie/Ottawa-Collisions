@@ -40,19 +40,38 @@ export default function CollisionMap({
       zoom: 13,
       doubleClickZoom: false,
     });
-    // CARTO's free tiles now require an API key. If VITE_CARTO_KEY is set at build time we
-    // use CARTO Dark Matter; otherwise we fall back to keyless OpenStreetMap tiles, which
-    // index.css restyles dark (.osm-dark-tiles).
+    // Basemap: Esri "World Dark Gray" (keyless, muted so the collision dots stand out) plus its
+    // street-name labels layer. If VITE_CARTO_KEY is set at build time, CARTO Dark Matter is used instead.
+    // If the Esri tiles fail to load (service down / blocked), we fall back to OpenStreetMap restyled dark.
     const cartoKey = import.meta.env.VITE_CARTO_KEY;
+    const addOsmFallback = () => {
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap contributors", maxZoom: 19, className: "osm-dark-tiles",
+      }).addTo(map);
+    };
     if (cartoKey) {
       L.tileLayer(
         `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`,
         { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: 19 }
       ).addTo(map);
     } else {
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap contributors", maxZoom: 19, className: "osm-dark-tiles",
-      }).addTo(map);
+      const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
+      const attribution = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community";
+      const esriBase = L.tileLayer(`${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+        { attribution, maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+      const esriLabels = L.tileLayer(`${ESRI}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+        { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+      let loaded = 0, failed = 0, switched = false;
+      esriBase.on("tileload", () => { loaded++; });
+      esriBase.on("tileerror", () => {
+        failed++;
+        if (!switched && loaded === 0 && failed >= 4) {   // nothing has ever loaded: use the fallback
+          switched = true;
+          map.removeLayer(esriBase);
+          map.removeLayer(esriLabels);
+          addOsmFallback();
+        }
+      });
     }
 
     layerGroupRef.current = L.layerGroup().addTo(map);

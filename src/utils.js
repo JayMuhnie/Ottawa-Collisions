@@ -496,20 +496,18 @@ export function buildCSV(features) {
   return [rawKeys.join(","), ...rows].join("\n");
 }
 
-// Ask the user where to save the CSV (a "Save as" dialog) when the browser supports it
+// Save a text file, asking the user where to put it ("Save as" dialog) when the browser supports it
 // (Chrome, Edge, Opera). Other browsers (Safari, Firefox) can't show that dialog from a web page, so
 // they fall back to a normal download into the Downloads folder (unless the browser is set to
 // "ask where to save each file"). Returns "saved", "cancelled" or "downloaded".
-export async function exportToCSV(features, filename = "ottawa-collisions.csv") {
-  if (!features.length) return "cancelled";
-  // The leading BOM makes Excel read accented street names (e.g. French names) correctly.
-  const blob = new Blob(["\uFEFF" + buildCSV(features)], { type: "text/csv;charset=utf-8;" });
+export async function saveFileAs(text, filename, { mime = "text/plain", ext = ".txt", description = "File", bom = false } = {}) {
+  const blob = new Blob([bom ? "\uFEFF" + text : text], { type: `${mime};charset=utf-8;` });
 
   if (typeof window !== "undefined" && typeof window.showSaveFilePicker === "function") {
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: filename,
-        types: [{ description: "CSV file", accept: { "text/csv": [".csv"] } }],
+        types: [{ description, accept: { [mime]: [ext] } }],
       });
       const writable = await handle.createWritable();
       await writable.write(blob);
@@ -528,4 +526,10 @@ export async function exportToCSV(features, filename = "ottawa-collisions.csv") 
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return "downloaded";
+}
+
+// The leading BOM makes Excel read accented street names (e.g. French names) correctly.
+export async function exportToCSV(features, filename = "ottawa-collisions.csv") {
+  if (!features.length) return "cancelled";
+  return saveFileAs(buildCSV(features), filename, { mime: "text/csv", ext: ".csv", description: "CSV file", bom: true });
 }

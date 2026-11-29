@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: proxies queries to the City of Ottawa collisions layer.
-// Update ARCGIS_BASE here (and in netlify/functions/arcgis-proxy.js) if the service is ever renamed again.
+// Update ARCGIS_BASE here if the service is ever renamed again.
 const ARCGIS_BASE =
   "https://services.arcgis.com/G6F8XLCl5KtAlZ2G/arcgis/rest/services/Traffic_Collisions_by_Location_2017-2024_(excluding_2023)/FeatureServer/0/query";
 

@@ -3,7 +3,7 @@ import { makeDataset, makeFeature, destination, mulberry32 } from "./helpers/dat
 import { installFakeArcgis } from "./helpers/fakeArcgis.js";
 import { expectedRadius, expectedPolygon, chordDistanceM, insidePolygonMercator, idSet, setDiff, distanceToPolygonEdgeM } from "./helpers/oracle.js";
 import { selectInRadius, selectInPolygon, visibleCollisions, outOfAreaKeys } from "../src/selection.js";
-import { buildCSV, exportToCSV, getAllLocations, featureKeysInLocations, featureKey, ownLocationKey, applyFilters, pointInPolygon } from "../src/utils.js";
+import { buildCSV, exportToCSV, saveFileAs, getAllLocations, featureKeysInLocations, featureKey, ownLocationKey, applyFilters, pointInPolygon } from "../src/utils.js";
 
 const ids = (fs) => idSet(fs);
 const data = makeDataset(42, 500).features;
@@ -280,6 +280,28 @@ describe("exportToCSV save dialog", () => {
     globalThis.document = { createElement: () => ({ click: () => { clicked = true; } }) };
     globalThis.URL.createObjectURL = () => "blob:x"; globalThis.URL.revokeObjectURL = () => {};
     expect(await exportToCSV(feats)).toBe("downloaded");
+    expect(clicked).toBe(true);
+  });
+});
+
+describe("saveFileAs (settings file)", () => {
+  afterEach(() => { delete globalThis.window; delete globalThis.document; });
+  it("writes the exact JSON text to the chosen file, no BOM", async () => {
+    let written, opts;
+    globalThis.window = { showSaveFilePicker: async (o) => { opts = o; return { createWritable: async () => ({ write: async (b) => { written = b; }, close: async () => {} }) }; } };
+    const text = JSON.stringify({ version: 1, excludedGeoIds: ["gid:0002250"] }, null, 2);
+    expect(await saveFileAs(text, "s.json", { mime: "application/json", ext: ".json", description: "Collision settings" })).toBe("saved");
+    expect(opts.suggestedName).toBe("s.json");
+    expect(opts.types[0].accept).toEqual({ "application/json": [".json"] });
+    expect(await written.text()).toBe(text);
+  });
+  it("cancel writes nothing; no dialog support falls back to download", async () => {
+    globalThis.window = { showSaveFilePicker: async () => { throw Object.assign(new Error("x"), { name: "AbortError" }); } };
+    expect(await saveFileAs("x", "s.json")).toBe("cancelled");
+    let clicked = false;
+    globalThis.window = {}; globalThis.document = { createElement: () => ({ click: () => { clicked = true; } }) };
+    globalThis.URL.createObjectURL = () => "blob:x"; globalThis.URL.revokeObjectURL = () => {};
+    expect(await saveFileAs("x", "s.json")).toBe("downloaded");
     expect(clicked).toBe(true);
   });
 });

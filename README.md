@@ -31,26 +31,13 @@ npm run dev
 
 Open http://localhost:5173
 
-## Deploy to Netlify
+## Deploy to Cloudflare Pages
 
-### Option A — Connect GitHub repo (recommended)
-
-1. Push this folder to a GitHub repository
-2. Go to https://app.netlify.com → **Add new site → Import an existing project**
-3. Connect your GitHub repo
-4. Build settings are auto-detected from `netlify.toml`:
-   - Build command: `npm run build`
-   - Publish directory: `dist`
-5. Click **Deploy site**
-
-### Option B — Drag & drop
-
-```bash
-npm install
-npm run build
-```
-
-Drag the `dist/` folder into https://app.netlify.com/drop
+1. Push this folder to a GitHub repository.
+2. In Cloudflare: Workers & Pages → Create → Pages → connect the repo.
+3. Build settings: build command `npm run build`, output directory `dist`.
+4. The data proxy (`functions/api/collisions.js`) and your login (`functions/_middleware.js`) deploy automatically from the `functions/` folder.
+5. Login settings go under Settings → Variables and Secrets (Production): `LOGIN_USERNAME`, `LOGIN_PASSWORD`, `SESSION_SECRET`. Redeploy after changing them.
 
 ---
 
@@ -66,18 +53,19 @@ src/
   index.css        # Global styles
 index.html
 vite.config.js
-netlify.toml
 package.json
+functions/
+  api/collisions.js   # data proxy (Cloudflare Pages Function)
 ```
 
 
 ## Data and basemap
 
 - **Data:** City of Ottawa "Traffic Collisions by Location 2017-2024 (excluding 2023)" ArcGIS layer, reached through the proxy in
-  `functions/api/collisions.js` (Cloudflare) / `netlify/functions/arcgis-proxy.js` (Netlify). If the service is renamed again, update
-  `ARCGIS_BASE` in both files.
-- **Basemap:** by default the app uses keyless OpenStreetMap tiles restyled dark. For the original CARTO Dark Matter look, get a free
-  key at https://www.carto.com/basemaps/apikey/ and set `VITE_CARTO_KEY` as a build environment variable
+  `functions/api/collisions.js`. If the service is renamed again, update `ARCGIS_BASE` there.
+- **Basemap:** Esri World Dark Gray (keyless) with a street-name labels layer; if those tiles fail to load it falls back to
+  OpenStreetMap restyled dark. To use CARTO Dark Matter instead, get a free key at https://www.carto.com/basemaps/apikey/
+  and set `VITE_CARTO_KEY` as a build environment variable
   (Cloudflare Pages: Settings > Variables and Secrets), then redeploy.
 
 ## Tests
