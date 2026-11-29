@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { severityLabel, collisionTypeLabel, extractYear, involvementFlags, getAllLocations, namedLocationCount } from "./utils";
+import { summaryTables, mostFrequentLabel } from "./reportTables";
 
 // ── Constants ───────────────────────────────────────────────────────
 const SEV_ORDER   = ["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable", "Unknown"];
@@ -77,7 +78,6 @@ function buildStats(features) {
 function shortType(t) {
   return t
     .replace(" Collision", "")
-    .replace("Turning Movement", "Turning Mvmt")
     .replace("Cyclist Collisions", "Cyclist")
     .replace("Pedestrian Collisions", "Pedestrian");
 }
@@ -126,17 +126,32 @@ const css = {
   zero: { color: "#4a5a6a" },
 };
 
+// One "data period" label for the whole report, e.g. "2017–2024 (filtered: 2017, 2019)"
+function dataPeriodLabel(features) {
+  const yearKeys = [...new Set(features.map(f => extractYear(f.properties || {})).filter(Boolean))].sort();
+  if (yearKeys.length === 0) return "All years";
+  if (yearKeys.length === 1) return yearKeys[0];
+  const first = yearKeys[0], last = yearKeys[yearKeys.length - 1];
+  const span = parseInt(last) - parseInt(first) + 1;
+  return `${first}–${last}` + (yearKeys.length < span ? ` (filtered: ${yearKeys.join(", ")})` : "");
+}
+
+const rotTh = (extra = {}) => ({ ...css.th, padding: 0, height: 84, verticalAlign: "bottom", ...extra });
+const rotText = {
+  writingMode: "vertical-rl", transform: "rotate(180deg)", whiteSpace: "normal",
+  height: 70, margin: "0 auto 5px", textAlign: "left", lineHeight: 1.15,
+};
+
 // ── Cross-tab matrix table ───────────────────────────────────────────
 // globalTypes: fixed column set derived from the entire report dataset
 function CrossTab({ features, globalTypes }) {
   const types = globalTypes || getTypes(features);
-  const { matrix, years, pedTotal, cycTotal } = buildStats(features);
+  const { matrix, pedTotal, cycTotal } = buildStats(features);
 
   const activeSevs = SEV_ORDER.filter(s =>
     features.some(f => severityLabel((f.properties || {}).Classification_Of_Accident) === s)
   );
 
-  const yearKeys = Object.keys(years).sort();
 
   const colTotals = {};
   types.forEach(t => {
@@ -161,32 +176,26 @@ function CrossTab({ features, globalTypes }) {
     return "transparent";
   };
 
-  const yearLabel = yearKeys.length === 0 ? "All years"
-    : yearKeys.length === 1 ? yearKeys[0]
-    : `${yearKeys[0]}–${yearKeys[yearKeys.length - 1]}` + (yearKeys.length < (parseInt(yearKeys[yearKeys.length-1]) - parseInt(yearKeys[0]) + 1) ? ` (filtered: ${yearKeys.join(", ")})` : "");
 
   return (
     <div>
-      <div style={{ fontSize: 11, color: "#7a8fa8", marginBottom: 8 }}>
-        Data period: <span style={{ color: "#a8b8cc", fontWeight: 600 }}>{yearLabel}</span>
-      </div>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, tableLayout: "auto" }}>
+      <table className="xtab" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, tableLayout: "fixed" }}>
+        <colgroup>
+          <col style={{ width: "21%" }} />
+          {types.map(t => <col key={t} />)}
+          <col style={{ width: "5%" }} /><col style={{ width: "5%" }} />
+          <col style={{ width: "7.5%" }} /><col style={{ width: "6.5%" }} />
+        </colgroup>
         <thead>
           <tr>
-            <th style={{ ...css.th, ...css.thLeft, width: 130, whiteSpace: "nowrap" }}>Severity</th>
+            <th style={{ ...css.th, ...css.thLeft, whiteSpace: "nowrap" }}>Severity</th>
             {types.map(t => (
-              <th key={t} style={{ ...css.th, width: 56 }}>
-                {shortType(t)}
-              </th>
+              <th key={t} className="rot" style={rotTh()}><div style={rotText}>{shortType(t)}</div></th>
             ))}
-            <th style={{ ...css.th, borderLeft: "2px solid #2a3350", width: 44, color: "#2ecc71" }}>
-              Ped
-            </th>
-            <th style={{ ...css.th, width: 44, color: "#2ecc71" }}>
-              Cyc
-            </th>
-            <th style={{ ...css.th, borderLeft: "2px solid #2a3350", background: "#111620", width: 48, whiteSpace: "nowrap" }}>Total</th>
-            <th style={{ ...css.th, background: "#111620", width: 40, fontStyle: "italic", color: "#7a8fa8", whiteSpace: "nowrap" }}>%</th>
+            <th className="rot" style={rotTh({ borderLeft: "2px solid #2a3350", color: "#2ecc71" })}><div style={rotText}>Pedestrian</div></th>
+            <th className="rot" style={rotTh({ color: "#2ecc71" })}><div style={rotText}>Cyclist</div></th>
+            <th style={{ ...css.th, borderLeft: "2px solid #2a3350", background: "#111620", whiteSpace: "nowrap" }}>Total</th>
+            <th style={{ ...css.th, background: "#111620", fontStyle: "italic", color: "#7a8fa8", whiteSpace: "nowrap" }}>%</th>
           </tr>
         </thead>
         <tbody>
@@ -258,16 +267,9 @@ function SummaryTable({ locations, globalTypes }) {
     allFeatures.some(f => severityLabel((f.properties || {}).Classification_Of_Accident) === s)
   );
 
-  const yearKeys = [...new Set(allFeatures.map(f => extractYear(f.properties || {})).filter(Boolean))].sort();
-  const yearLabel = yearKeys.length === 0 ? "All years"
-    : yearKeys.length === 1 ? yearKeys[0]
-    : `${yearKeys[0]}–${yearKeys[yearKeys.length - 1]}` + (yearKeys.length < (parseInt(yearKeys[yearKeys.length-1]) - parseInt(yearKeys[0]) + 1) ? ` (filtered: ${yearKeys.join(", ")})` : "");
 
   return (
     <div>
-      <div style={{ fontSize: 11, color: "#7a8fa8", marginBottom: 8 }}>
-        Data period: <span style={{ color: "#a8b8cc", fontWeight: 600 }}>{yearLabel}</span>
-      </div>
       <div style={{ overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
         <thead>
@@ -356,9 +358,61 @@ function LocationDetail({ loc, index, globalTypes }) {
   );
 }
 
+// ── Location summary tables (intersections and mid-block) ────────────
+// Both tables share one layout so they line up with each other.
+function LocationSummaryTable({ rows, firstHeader, title }) {
+  if (!rows.length) return null;
+  const green = { color: "#2ecc71" };
+  return (
+    <div style={{ marginBottom: 36 }} className="summary-block">
+      <h2 style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
+        {title}
+      </h2>
+      <div className="summary-card" style={{ border: "1px solid #1e2535", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
+        <table className="sumtab" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: "26%" }} />
+            <col style={{ width: "12%" }} />
+            <col style={{ width: "12%" }} />
+            <col style={{ width: "13%" }} />
+            <col style={{ width: "13%" }} />
+            <col style={{ width: "24%" }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th rowSpan={2} style={{ ...css.th, ...css.thLeft }}>{firstHeader}</th>
+              <th rowSpan={2} style={css.th}>Collisions</th>
+              <th rowSpan={2} style={css.th}>% Causing Injury</th>
+              <th colSpan={2} style={{ ...css.th, ...green }}>Collisions with</th>
+              <th rowSpan={2} style={css.th}>Most Frequent Type</th>
+            </tr>
+            <tr>
+              <th style={{ ...css.th, ...green }}>Pedestrians</th>
+              <th style={{ ...css.th, ...green }}>Cyclists</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.key}>
+                <td style={{ ...css.td, textAlign: "left", fontWeight: 600, wordBreak: "break-word" }}>{r.name}</td>
+                <td style={css.td}>{r.total}</td>
+                <td style={css.td}>{r.injuryPct}%</td>
+                <td style={css.td}>{r.ped}</td>
+                <td style={css.td}>{r.cyc}</td>
+                <td style={css.td}>{mostFrequentLabel(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // ── Main ─────────────────────────────────────────────────────────────
 export default function ReportPage({ collisions, locationLabel, boundary, onBack }) {
   const locations = useMemo(() => getAllLocations(collisions), [collisions]);
+  const tables = useMemo(() => summaryTables(locations), [locations]);
   const groupedCount = useMemo(() => locations.reduce((sum, l) => sum + l.features.length, 0), [locations]);
 
   // Compute a single global type list from ALL collisions — used by every table
@@ -422,6 +476,15 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           td, th { padding: 4px 6px !important; font-size: 8pt !important; border: 1px solid #cccccc !important; }
           thead th { background: #eeeeee !important; font-weight: 700 !important; }
 
+          .summary-block tr { page-break-inside: avoid; }
+          /* Same width for every table: no card border/padding around the summary tables */
+          .summary-card { border: none !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
+          table.xtab, table.sumtab { table-layout: fixed !important; }
+          .xtab td { padding: 4px 2px !important; }
+          .xtab th.rot { padding: 0 !important; }
+          .xtab th.rot div { background: transparent !important; }
+          .xtab th, .sumtab th { letter-spacing: 0.02em !important; }
+          .sumtab td, .sumtab th { padding: 4px 4px !important; }
           /* ── Location blocks ── */
           .location-block { page-break-inside: avoid; }
         }
@@ -461,6 +524,9 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 700, color: "#e8ecf8" }}>
             Collision Summary Report
           </h1>
+          <div style={{ fontSize: 11, color: "#7a8fa8" }}>
+            Data period: <span style={{ color: "#a8b8cc", fontWeight: 600 }}>{dataPeriodLabel(collisions)}</span>
+          </div>
 
           {/* KPI row */}
           <div style={{ display: "flex", gap: 12, marginTop: 18, flexWrap: "wrap" }}>
@@ -496,10 +562,16 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           <h2 style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
             All Locations — Summary
           </h2>
-          <div style={{ border: "1px solid #1e2535", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
+          <div className="summary-card" style={{ border: "1px solid #1e2535", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
             <CrossTab features={collisions} globalTypes={globalTypes} />
           </div>
         </div>
+
+        {/* ── Location summary tables ── */}
+        <LocationSummaryTable rows={tables.intersections} firstHeader="Intersection"
+          title="Summary of Collision Locations and Injury Causing Collisions" />
+        <LocationSummaryTable rows={tables.midblocks} firstHeader="Mid-Block Location"
+          title="Summary of Mid-Block Collisions and Injury Causing Collisions" />
 
         <div style={{ borderTop: "1px solid #1e2535", marginBottom: 32 }} />
 
