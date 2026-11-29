@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
 
-// Pure-logic tests (no browser needed). Run with: npm test
+// No browser needed. Run with: npm test
 export default defineConfig({
-  test: { environment: "node", include: ["tests/**/*.test.js"], testTimeout: 60000 },
+  plugins: [react()],
+  test: { environment: "node", include: ["tests/**/*.test.{js,jsx}"], testTimeout: 60000 },
 });

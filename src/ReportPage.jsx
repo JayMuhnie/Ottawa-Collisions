@@ -93,6 +93,28 @@ const css = {
   zero: { color: "#4a5a6a" },
 };
 
+// Rotated column headers (collision types): text runs bottom-to-top. Full names, never abbreviated;
+// two-word names wrap onto a second line within a fixed height so the header row stays short.
+const ROT_HEIGHT = 92;
+const rotTh = (extra = {}) => ({
+  ...css.th,
+  padding: "6px 2px",
+  verticalAlign: "bottom",
+  textAlign: "center",
+  ...extra,
+});
+const rotText = {
+  writingMode: "vertical-rl",
+  transform: "rotate(180deg)",
+  height: ROT_HEIGHT,
+  margin: "0 auto",
+  whiteSpace: "normal",
+  textAlign: "left",
+  lineHeight: 1.15,
+  letterSpacing: "0.02em",
+  textTransform: "uppercase",
+};
+
 // ── Cross-tab matrix table ───────────────────────────────────────────
 // globalTypes: fixed column set derived from the entire report dataset
 function CrossTab({ features, globalTypes }) {
@@ -241,6 +263,26 @@ function LocationSummaryTable({ rows, firstHeader, title }) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ── Per-location section ─────────────────────────────────────────────
+function LocationDetail({ loc, index, globalTypes }) {
+  const name = loc.name.replace(/\s*\([^)]*\)\s*$/, "");
+  return (
+    <div className="location-block" style={{ marginBottom: 36 }}>
+      <div style={{
+        display: "flex", alignItems: "center", gap: 12,
+        borderBottom: "2px solid #1e2535", paddingBottom: 8, marginBottom: 14,
+      }}>
+        <span style={{
+          fontSize: 10, fontWeight: 700, color: "#0078C8",
+          background: "rgba(0,120,200,0.12)", borderRadius: 4, padding: "2px 7px",
+        }}>#{index + 1}</span>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e8ecf8", flex: 1 }}>{name}</h3>
+      </div>
+      <CrossTab features={loc.features} globalTypes={globalTypes} />
     </div>
   );
 }
