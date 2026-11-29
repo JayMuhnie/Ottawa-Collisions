@@ -98,7 +98,7 @@ const css = {
 const ROT_HEIGHT = 92;
 const rotTh = (extra = {}) => ({
   ...css.th,
-  padding: "6px 2px",
+  padding: "6px 2px 10px",
   verticalAlign: "bottom",
   textAlign: "center",
   ...extra,
@@ -107,6 +107,7 @@ const rotText = {
   writingMode: "vertical-rl",
   transform: "rotate(180deg)",
   height: ROT_HEIGHT,
+  width: "fit-content",     // shrink to the text so margin:auto really centres it in the column
   margin: "0 auto",
   whiteSpace: "normal",
   textAlign: "left",
@@ -362,7 +363,8 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           .summary-card { border: none !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
           table.xtab, table.sumtab { table-layout: fixed !important; }
           .xtab td { padding: 4px 2px !important; }
-          .xtab th.rot { padding: 0 !important; }
+          .xtab th.rot { padding: 4px 2px 10px 2px !important; }
+          .xtab th:not(.rot), .sumtab th { padding-bottom: 8px !important; }
           .xtab th.rot div { background: transparent !important; }
           .xtab th, .sumtab th { letter-spacing: 0.02em !important; }
           .sumtab td, .sumtab th { padding: 4px 4px !important; }
