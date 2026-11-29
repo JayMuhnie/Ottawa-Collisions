@@ -16,8 +16,6 @@ const RADIUS_PRESETS = [
   { label: "250m", km: 0.25 },
   { label: "500m", km: 0.5 },
   { label: "1km", km: 1 },
-  { label: "2km", km: 2 },
-  { label: "5km", km: 5 },
 ];
 
 // Selection mode: "radius" or "polygon"
@@ -28,8 +26,8 @@ export default function App() {
 
   // Radius mode state
   const [searchMarker, setSearchMarker] = useState(null);
-  const [radiusKm, setRadiusKm] = useState(0.5);
-  const [radiusInput, setRadiusInput] = useState("500");
+  const [radiusKm, setRadiusKm] = useState(0.25);
+  const [radiusInput, setRadiusInput] = useState("250");
   const [addressInput, setAddressInput] = useState("");
   const [geocoding, setGeocoding] = useState(false);
   const [locationLabel, setLocationLabel] = useState("");

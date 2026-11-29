@@ -368,6 +368,17 @@ export default function CollisionMap({
     }
   }, [highlightIds, collisions]);
 
+  // ── Hide the selection area (circle / polygon and their handles) while the heat map is shown ──
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    [searchLayerRef.current, drawLayerRef.current].forEach(layer => {
+      if (!layer) return;
+      if (showHeatmap) map.removeLayer(layer);
+      else if (!map.hasLayer(layer)) map.addLayer(layer);
+    });
+  }, [showHeatmap]);
+
   // ── Search marker + radius circle ─────────────────────────────────
   useEffect(() => {
     if (!searchLayerRef.current) return;
