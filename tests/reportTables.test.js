@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { makeFeature, makeDataset } from "./helpers/dataset.js";
 import { getAllLocations } from "../src/utils.js";
-import { isMidblock, locationSummary, summaryTables, mostFrequentLabel, displayName } from "../src/reportTables.js";
+import { isMidblock, locationSummary, summaryTables, mostFrequentLabel, displayName, simplifyMidblockName } from "../src/reportTables.js";
 
 const mk = (id, extra) => makeFeature(id, 45.4, -75.7, { Geo_ID: "0000001", Location: "A ST @ B ST (0000001)", ...extra });
 
@@ -59,8 +59,33 @@ describe("intersection vs mid-block split", () => {
 });
 
 describe("tie label", () => {
-  it("collapses 4+ tied types into a short readable label", () => {
+  it("lists every tied type (the table cell wraps onto more lines if needed)", () => {
     const f = ["01 - Approaching", "02 - Angle", "03 - Rear end", "07 - SMV other"].map((t, i) => mk(i + 1, { Initial_Impact_Type: t }));
-    expect(mostFrequentLabel(locationSummary(getAllLocations(f)[0]))).toBe("4 types tied (25% each)");
+    expect(mostFrequentLabel(locationSummary(getAllLocations(f)[0]))).toBe("Angle, Head-On, Rear-End, Single Vehicle (25%)");
+  });
+});
+
+describe("mid-block name simplification (real names from the City layer)", () => {
+  const cases = [
+    ["GLADSTONE AVE btwn KENT ST & BANK ST (__3Z0001)", "Gladstone - Kent to Bank"],
+    ["MERIVALE RD btwn CALDWELL AVE & CENTRAL PARK DR (__3Z094A)", "Merivale - Caldwell to Central Park"],
+    ["BANK ST btwn EVENING SHADOW AVE & SALE BARN RD (__3Z08QH)", "Bank - Evening Shadow to Sale Barn"],
+    ["JOHN QUINN RD btwn STONE SCHOOL RD & BANK ST (__3Z0B25)", "John Quinn - Stone School to Bank"],
+    ["FALLOWFIELD RD btwn FALLOWFIELD RD & OLD RICHMOND RD (__3Z00NZ)", "Fallowfield - Fallowfield to Old Richmond"],
+    ["KING EDWARD AVE NB btwn MACDONALD-CARTIER BR RAMP NB-3 & CATHCART ST (__7TR60N)", "King Edward NB - Macdonald-Cartier Br Ramp NB-3 to Cathcart"],
+    ["EARL ARMSTRONG RD btwn RIVER RD & 295 E OF RIVER RD (__3Z0559A)", "Earl Armstrong - River to 295 E of River"],
+    ["CATHERINE ST btwn BANK ST & O'CONNOR ST/HWY417 IC119B RAMP76 (__3Z0800)", "Catherine - Bank to O'Connor / HWY417 IC119B RAMP76"],
+    ["ST. LAURENT BLVD btwn MCARTHUR AVE & ST JOSEPH BLVD (__3Z0001)", "St. Laurent - McArthur to St Joseph"],
+  ];
+  it.each(cases)("%s", (input, expected) => expect(simplifyMidblockName(input)).toBe(expected));
+  it("leaves names that are not in 'X btwn Y & Z' form unchanged (minus the ID suffix)", () => {
+    expect(simplifyMidblockName("SOMETHING ODD (__3Z0001)")).toBe("SOMETHING ODD");
+  });
+  it("the mid-block table row uses the simple name, intersections keep theirs", () => {
+    const f = [makeFeature(1, 45.4, -75.7, { Geo_ID: "__3Z0001", Location: "GLADSTONE AVE btwn KENT ST & BANK ST (__3Z0001)" }),
+      makeFeature(2, 45.41, -75.7, { Geo_ID: "0000001", Location: "BANK ST @ FIFTH AVE (0000001)" })];
+    const { intersections, midblocks } = summaryTables(getAllLocations(f));
+    expect(midblocks[0].name).toBe("Gladstone - Kent to Bank");
+    expect(intersections[0].name).toBe("BANK ST @ FIFTH AVE");
   });
 });

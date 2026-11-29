@@ -371,11 +371,11 @@ function LocationSummaryTable({ rows, firstHeader, title }) {
       <div className="summary-card" style={{ border: "1px solid #1e2535", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
         <table className="sumtab" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "26%" }} />
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "12%" }} />
+            <col style={{ width: "25%" }} />
             <col style={{ width: "13%" }} />
-            <col style={{ width: "13%" }} />
+            <col style={{ width: "12%" }} />
+            <col style={{ width: "14%" }} />
+            <col style={{ width: "12%" }} />
             <col style={{ width: "24%" }} />
           </colgroup>
           <thead>
@@ -477,6 +477,9 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           thead th { background: #eeeeee !important; font-weight: 700 !important; }
 
           .summary-block tr { page-break-inside: avoid; }
+          /* keep each section heading with the start of its table */
+          .summary-block h2, .section-heading { break-after: avoid; page-break-after: avoid; }
+          .summary-card { break-before: avoid; page-break-before: avoid; }
           /* Same width for every table: no card border/padding around the summary tables */
           .summary-card { border: none !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
           table.xtab, table.sumtab { table-layout: fixed !important; }
@@ -576,7 +579,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         <div style={{ borderTop: "1px solid #1e2535", marginBottom: 32 }} />
 
         {/* ── Section 2: Per-location cross-tabs ── */}
-        <h2 style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 24, marginTop: 0 }}>
+        <h2 className="section-heading" style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 24, marginTop: 0 }}>
           Location Breakdown
         </h2>
         {locations.map((loc, i) => (

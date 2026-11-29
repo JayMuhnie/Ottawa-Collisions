@@ -9,6 +9,41 @@ export function isMidblock(loc) {
   return /\sbtwn\s/i.test(name) || gid.startsWith("__");
 }
 
+// ── Clean, short names for mid-block locations ──────────────────────
+// "GLADSTONE AVE btwn KENT ST & BANK ST (__3Z0001)"  ->  "Gladstone - Kent to Bank"
+const STREET_TYPES = new Set(["ST", "AVE", "RD", "DR", "BLVD", "PL", "CRES", "LANE", "LN", "WAY", "PKWY", "CT", "CRT",
+  "CIR", "TERR", "PRIV", "SQ", "GATE", "GR", "HTS", "PATH", "TRAIL", "WALK", "ROW"]);
+const DIRECTIONS = new Set(["N", "S", "E", "W", "NB", "SB", "EB", "WB", "NE", "NW", "SE", "SW"]);
+const SMALL_WORDS = new Set(["OF", "TO", "AND", "THE", "AT"]);
+
+function titleToken(tok) {
+  if (/\d/.test(tok) || DIRECTIONS.has(tok)) return tok;                  // codes like IC119B and directions stay upper-case
+  if (SMALL_WORDS.has(tok)) return tok.toLowerCase();
+  return tok.split(/([-'])/).map(part => {
+    if (part === "-" || part === "'" || !part) return part;
+    const mc = /^MC([A-Z])(.*)$/.exec(part);
+    if (mc) return "Mc" + mc[1] + mc[2].toLowerCase();
+    return part.charAt(0) + part.slice(1).toLowerCase();
+  }).join("");
+}
+
+// "KENT ST" -> "Kent",  "KING EDWARD AVE NB" -> "King Edward NB",  "ST. LAURENT BLVD" -> "St. Laurent"
+function cleanStreet(raw) {
+  const toks = String(raw).trim().split(/\s+/).filter(Boolean);
+  let i = toks.length - 1;
+  while (i > 0 && DIRECTIONS.has(toks[i])) i--;                              // skip trailing direction (NB, SB ...)
+  if (i > 0 && STREET_TYPES.has(toks[i])) toks.splice(i, 1);                 // drop one trailing street type
+  return toks.map(titleToken).join(" ");
+}
+
+export function simplifyMidblockName(fullName) {
+  const name = displayName({ name: fullName });
+  const m = /^(.+?)\s+btwn\s+(.+?)\s+&\s+(.+)$/i.exec(name);
+  if (!m) return name;
+  const cross = (x) => x.split("/").map(cleanStreet).join(" / ");
+  return `${cleanStreet(m[1])} - ${cross(m[2])} to ${cross(m[3])}`;
+}
+
 export function displayName(loc) {
   return String(loc?.name ?? "").replace(/\s*\([^)]*\)\s*$/, "");
 }
@@ -39,7 +74,7 @@ export function locationSummary(loc) {
 
   return {
     key: loc.key,
-    name: displayName(loc),
+    name: isMidblock(loc) ? simplifyMidblockName(loc.name) : displayName(loc),
     total,
     injury,
     injuryPct: total ? Math.round((injury / total) * 100) : 0,
@@ -60,7 +95,5 @@ export function summaryTables(locations) {
 
 export function mostFrequentLabel(row) {
   if (!row.total) return "—";
-  // A long list of tied types is unreadable in a narrow column
-  if (row.topTypes.length > 3) return `${row.topTypes.length} types tied (${row.topPct}% each)`;
   return `${row.topTypes.join(", ")} (${row.topPct}%)`;
 }
