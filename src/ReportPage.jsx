@@ -180,10 +180,10 @@ function CrossTab({ features, globalTypes }) {
               </th>
             ))}
             <th style={{ ...css.th, borderLeft: "2px solid #2a3350", width: 44, color: "#2ecc71" }}>
-              {Icon.pedestrian} Ped
+              Ped
             </th>
             <th style={{ ...css.th, width: 44, color: "#2ecc71" }}>
-              {Icon.cyclist} Cyc
+              Cyc
             </th>
             <th style={{ ...css.th, borderLeft: "2px solid #2a3350", background: "#111620", width: 48, whiteSpace: "nowrap" }}>Total</th>
             <th style={{ ...css.th, background: "#111620", width: 40, fontStyle: "italic", color: "#7a8fa8", whiteSpace: "nowrap" }}>%</th>
@@ -280,10 +280,10 @@ function SummaryTable({ locations, globalTypes }) {
               </th>
             ))}
             <th style={{ ...css.th, borderLeft: "2px solid #2a3350", width: 44, color: "#2ecc71" }}>
-              {Icon.pedestrian} Ped
+              Ped
             </th>
             <th style={{ ...css.th, width: 44, color: "#2ecc71" }}>
-              {Icon.cyclist} Cyc
+              Cyc
             </th>
             <th style={{ ...css.th, borderLeft: "2px solid #2a3350", background: "#111620", whiteSpace: "nowrap" }}>Total</th>
           </tr>
@@ -338,8 +338,6 @@ function SummaryTable({ locations, globalTypes }) {
 // ── Per-location section ─────────────────────────────────────────────
 function LocationDetail({ loc, index, globalTypes }) {
   const name = loc.name.replace(/\s*\([^)]*\)\s*$/, "");
-  const { pedTotal, cycTotal, pedFatal, cycFatal } = buildStats(loc.features);
-
   return (
     <div className="location-block" style={{ marginBottom: 36 }}>
       <div style={{
@@ -352,26 +350,6 @@ function LocationDetail({ loc, index, globalTypes }) {
           background: "rgba(0,120,200,0.12)", borderRadius: 4, padding: "2px 7px",
         }}>#{index + 1}</span>
         <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e8ecf8", flex: 1 }}>{name}</h3>
-        {loc.nearbyCount > 0 && (
-          <span style={{ fontSize: 10, color: "#9aa8b8", background: "rgba(255,255,255,0.06)", borderRadius: 4, padding: "2px 7px" }}
-            title="Collisions with no location ID snapped here by proximity">
-            +{loc.nearbyCount} nearby match{loc.nearbyCount !== 1 ? "es" : ""}
-          </span>
-        )}
-        {(pedTotal > 0 || cycTotal > 0) && (
-          <div style={{ display: "flex", gap: 10 }}>
-            {pedTotal > 0 && (
-              <span style={{ fontSize: 11, color: "#2ecc71", background: "rgba(46,204,113,0.1)", borderRadius: 4, padding: "2px 8px" }}>
-                {Icon.pedestrian} {pedTotal} ped{pedFatal > 0 ? `, ${pedFatal} fatal` : ""}
-              </span>
-            )}
-            {cycTotal > 0 && (
-              <span style={{ fontSize: 11, color: "#2ecc71", background: "rgba(46,204,113,0.1)", borderRadius: 4, padding: "2px 8px" }}>
-                {Icon.cyclist} {cycTotal} cyc{cycFatal > 0 ? `, ${cycFatal} fatal` : ""}
-              </span>
-            )}
-          </div>
-        )}
       </div>
       <CrossTab features={loc.features} globalTypes={globalTypes} />
     </div>
