@@ -28,6 +28,7 @@ export default function App() {
 
   // Radius mode state
   const [searchMarker, setSearchMarker] = useState(null);
+  const [fitRequest, setFitRequest] = useState(null);   // ask the map to frame a polygon that was loaded, not drawn
   const [radiusKm, setRadiusKm] = useState(0.25);
   const [radiusInput, setRadiusInput] = useState("250");
   const [addressInput, setAddressInput] = useState("");
@@ -173,6 +174,8 @@ export default function App() {
       setDrawMode(false);
       setPolygon(verts);
       setSearchMarker(null);
+      setFitRequest({ bounds: [[Math.min(...verts.map(v => v[0])), Math.min(...verts.map(v => v[1]))],
+                               [Math.max(...verts.map(v => v[0])), Math.max(...verts.map(v => v[1]))]] });
       setLocationLabel(`Polygon · ${verts.length} vertices`);
       loadCollisionsInPolygon(verts, restore);
     } else {
@@ -584,6 +587,7 @@ export default function App() {
             collisions={filteredCollisions}
             onMapClick={handleMapClick}
             searchMarker={selectionMode === "radius" ? searchMarker : null}
+            fitRequest={fitRequest}
             radiusKm={radiusKm}
             showHeatmap={showHeatmap}
             highlightGeoId={highlightGeoId}

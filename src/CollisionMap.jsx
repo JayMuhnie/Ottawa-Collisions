@@ -5,7 +5,7 @@ import { OTTAWA_CENTER, SEVERITY_COLORS, severityLabel, collisionTypeLabel, getL
 export default function CollisionMap({
   collisions, onMapClick, searchMarker, radiusKm,
   showHeatmap, highlightGeoId,
-  drawMode, onPolygonComplete, polygon, onPolygonChange,
+  drawMode, onPolygonComplete, polygon, onPolygonChange, fitRequest,
   outOfAreaIds, highlightIds,
 }) {
   const containerRef = useRef(null);
@@ -391,13 +391,20 @@ export default function CollisionMap({
         iconSize: [14, 14], iconAnchor: [7, 7], className: "",
       })
     }).addTo(searchLayerRef.current);
-    L.circle([lat, lng], {
+    const circle = L.circle([lat, lng], {
       radius: radiusKm * 1000,
       color: "#f1c40f", fillColor: "#f1c40f",
       fillOpacity: 0.04, weight: 1.5, dashArray: "6 5",
     }).addTo(searchLayerRef.current);
-    mapRef.current?.setView([lat, lng], Math.max(mapRef.current.getZoom(), 14), { animate: true });
+    // Frame the whole selection, whatever the screen size (a fixed zoom looks tiny on a small screen)
+    mapRef.current?.fitBounds(circle.getBounds(), { padding: [48, 48], maxZoom: 17, animate: true });
   }, [searchMarker, radiusKm]);
+
+  // ── Frame a polygon loaded from a link, a settings file or the last session ──
+  useEffect(() => {
+    if (!fitRequest || !mapRef.current) return;
+    mapRef.current.fitBounds(fitRequest.bounds, { padding: [48, 48], maxZoom: 17, animate: true });
+  }, [fitRequest]);
 
   return (
     <>
