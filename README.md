@@ -72,3 +72,10 @@ functions/
 `npm test` runs 85 checks of the selection and export logic against a simulated ArcGIS server and an independent
 "answer key" (different math from the app): radius (true circle), polygon (as drawn on the map), same-Geo_ID
 out-of-area records, filters, location exclusion, nearby-match, paging beyond 10,000 records, and CSV contents.
+
+
+## Excel export
+"Export Excel" saves a workbook with two sheets: **Summary** (the same three tables as the print report) and **Collisions** (every row, with an "Outside Selection" column). Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
+
+## Shareable link and last session
+The address bar always holds the current selection, filters and excluded locations (for example `?m=radius&c=45.4215,-75.6972&r=250`). "Copy Link" copies it. The same state is remembered in the browser and offered as "Restore" on the next visit. `functions/_middleware.js` keeps the link intact through the login page.

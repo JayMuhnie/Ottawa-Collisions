@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import CollisionMap from "./CollisionMap";
 import StatsPanel from "./StatsPanel";
 import FilterBar from "./FilterBar";
@@ -7,8 +7,10 @@ import {
   geocodeAddress, getUniqueYears, getUniqueTypes,
   namedLocationCount, locationFeatureKeys, normalizeLocationKey, saveFileAs,
 } from "./utils";
+import { encodeState, decodeState, describeState, emptyFilters } from "./shareState";
 import { selectInRadius, selectInPolygon, visibleCollisions, makeLatestGuard, outOfAreaKeys } from "./selection";
 
+const LAST_SESSION_KEY = "ottawa-collisions-last-session";
 const accent = "#00b4d8";
 const border = "rgba(255,255,255,0.08)";
 
@@ -148,6 +150,38 @@ export default function App() {
     } catch { setSavedMsg("error"); setTimeout(() => setSavedMsg(""), 2000); }
   }, [selectionMode, filters, excludedGeoIds, searchMarker, radiusKm, polygon]);
 
+  // Apply a settings object ({ boundary, filters, excludedGeoIds }) — from a settings file, a shared link
+  // or the remembered last session. Loads the data for the boundary.
+  const applySettings = useCallback((s) => {
+    const restore = {
+      filters: s.filters || emptyFilters(),
+      excludedGeoIds: s.excludedGeoIds || [],
+    };
+    if (s.boundary?.type === "radius") {
+      const { lat, lng, radiusKm: km } = s.boundary;
+      setSelectionMode("radius");
+      setDrawMode(false);
+      setPolygon(null);
+      setSearchMarker({ lat, lng });
+      setRadiusKm(km);
+      setRadiusInput(String(Math.round(km * 1000)));
+      setLocationLabel(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+      loadCollisions(lat, lng, km, restore);
+    } else if (s.boundary?.type === "polygon") {
+      const verts = s.boundary.vertices;
+      setSelectionMode("polygon");
+      setDrawMode(false);
+      setPolygon(verts);
+      setSearchMarker(null);
+      setLocationLabel(`Polygon · ${verts.length} vertices`);
+      loadCollisionsInPolygon(verts, restore);
+    } else {
+      // No boundary — just restore filters/exclusions to current data
+      if (s.filters) setFilters(s.filters);
+      if (s.excludedGeoIds) setExcludedGeoIds(new Set(s.excludedGeoIds.map(normalizeLocationKey)));
+    }
+  }, [loadCollisions, loadCollisionsInPolygon]); // eslint-disable-line
+
   const loadSettings = useCallback(() => {
     const input = document.createElement("input");
     input.type = "file";
@@ -158,34 +192,7 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          const s = JSON.parse(ev.target.result);
-          const restore = {
-            filters: s.filters || { years: [], types: [], severity: [], involvement: [] },
-            excludedGeoIds: s.excludedGeoIds || [],
-          };
-          if (s.boundary?.type === "radius") {
-            const { lat, lng, radiusKm: km } = s.boundary;
-            setSelectionMode("radius");
-            setDrawMode(false);
-            setPolygon(null);
-            setSearchMarker({ lat, lng });
-            setRadiusKm(km);
-            setRadiusInput(String(Math.round(km * 1000)));
-            setLocationLabel(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-            loadCollisions(lat, lng, km, restore);
-          } else if (s.boundary?.type === "polygon") {
-            const verts = s.boundary.vertices;
-            setSelectionMode("polygon");
-            setDrawMode(false);
-            setPolygon(verts);
-            setSearchMarker(null);
-            setLocationLabel(`Polygon · ${verts.length} vertices`);
-            loadCollisionsInPolygon(verts, restore);
-          } else {
-            // No boundary — just restore filters/exclusions to current data
-            if (s.filters) setFilters(s.filters);
-            if (s.excludedGeoIds) setExcludedGeoIds(new Set(s.excludedGeoIds.map(normalizeLocationKey)));
-          }
+          applySettings(JSON.parse(ev.target.result));
           setSavedMsg("loaded");
           setTimeout(() => setSavedMsg(""), 2000);
         } catch { setSavedMsg("error"); setTimeout(() => setSavedMsg(""), 2000); }
@@ -193,7 +200,53 @@ export default function App() {
       reader.readAsText(file);
     };
     input.click();
-  }, [loadCollisions, loadCollisionsInPolygon]); // eslint-disable-line
+  }, [applySettings]);
+
+  // ── Shareable link + last session ─────────────────────────────────
+  // The address bar always holds a link to the current selection, filters and exclusions
+  // (copy it, or use the Copy Link button). The same state is remembered in this browser so the
+  // next visit can offer to restore it.
+  const urlStateRef = useRef(null);
+  if (urlStateRef.current === null) {
+    urlStateRef.current = { state: decodeState(window.location.search), last: null, applied: false };
+    if (!urlStateRef.current.state) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LAST_SESSION_KEY) || "null");
+        urlStateRef.current.last = saved?.search ? decodeState(saved.search) : null;
+      } catch { /* storage unavailable: no remembered session */ }
+    }
+  }
+  const [restoreOffer, setRestoreOffer] = useState(urlStateRef.current.last);
+  const skipSyncRef = useRef(false);
+
+  useEffect(() => {
+    const u = urlStateRef.current;
+    if (!u.state || u.applied) return;
+    u.applied = true;
+    skipSyncRef.current = true;     // don't overwrite the link before the state has been applied
+    applySettings({ boundary: u.state.boundary, filters: u.state.filters, excludedGeoIds: u.state.excluded });
+  }, [applySettings]);
+
+  useEffect(() => {
+    if (skipSyncRef.current) { skipSyncRef.current = false; return; }
+    const search = encodeState({ boundary, filters, excluded: [...excludedGeoIds] });
+    try { window.history.replaceState(null, "", window.location.pathname + search); } catch { /* ignore */ }
+    if (search) {
+      try { localStorage.setItem(LAST_SESSION_KEY, JSON.stringify({ search, savedAt: Date.now() })); } catch { /* ignore */ }
+    }
+  }, [boundary, filters, excludedGeoIds]);
+
+  const copyLink = useCallback(async () => {
+    const link = window.location.origin + window.location.pathname +
+      encodeState({ boundary, filters, excluded: [...excludedGeoIds] });
+    try {
+      await navigator.clipboard.writeText(link);
+      setSavedMsg("copied");
+      setTimeout(() => setSavedMsg(""), 2000);
+    } catch {
+      window.prompt("Copy this link:", link);   // clipboard blocked: let the user copy it by hand
+    }
+  }, [boundary, filters, excludedGeoIds]);
 
   // ── Polygon drawn callback ────────────────────────────────────────
   const handlePolygonComplete = useCallback((verts) => {
@@ -363,6 +416,12 @@ export default function App() {
             borderRadius: 6, color: savedMsg === "loaded" ? "#2ecc71" : savedMsg === "error" ? "#e74c3c" : "#c8d4e0",
             padding: "6px 12px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap",
           }}>{savedMsg === "loaded" ? "Loaded" : savedMsg === "error" ? "✕ Invalid file" : "Load Settings"}</button>
+          <button onClick={copyLink} disabled={!boundary} title="Copy a link to this selection, with its filters and excluded locations" style={{
+            background: "rgba(255,255,255,0.05)", border: `1px solid ${border}`,
+            borderRadius: 6, color: savedMsg === "copied" ? "#2ecc71" : "#c8d4e0",
+            padding: "6px 12px", fontSize: 11, cursor: boundary ? "pointer" : "default", whiteSpace: "nowrap",
+            opacity: boundary ? 1 : 0.4,
+          }}>{savedMsg === "copied" ? "Link copied" : "Copy Link"}</button>
         </div>
 
         {/* Mode toggle */}
@@ -460,6 +519,23 @@ export default function App() {
         </div>
       )}
 
+      {/* ── Restore last session ─────────────────────────────────── */}
+      {restoreOffer && !boundary && !loading && (
+        <div style={{
+          background: "rgba(0,120,200,0.1)", borderBottom: "1px solid rgba(0,180,216,0.2)",
+          padding: "7px 18px", fontSize: 12, color: "#c8d4e0",
+          display: "flex", alignItems: "center", gap: 12,
+        }}>
+          <span>Last time you were looking at <b>{describeState(restoreOffer)}</b>.</span>
+          <button onClick={() => { applySettings({ boundary: restoreOffer.boundary, filters: restoreOffer.filters, excludedGeoIds: restoreOffer.excluded }); setRestoreOffer(null); }} style={{
+            background: accent, border: "none", borderRadius: 5, color: "#000", padding: "4px 12px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+          }}>Restore</button>
+          <button onClick={() => setRestoreOffer(null)} style={{
+            background: "none", border: `1px solid ${border}`, borderRadius: 5, color: "#c8d4e0", padding: "4px 12px", fontSize: 11, cursor: "pointer",
+          }}>Dismiss</button>
+        </div>
+      )}
+
       {/* ── Location bar ─────────────────────────────────────────── */}
       {locationLabel && (
         <div style={{
@@ -503,7 +579,7 @@ export default function App() {
 
       {/* ── Main ─────────────────────────────────────────────────── */}
       <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
-        <div style={{ flex: 1, position: "relative" }}>
+        <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
           <CollisionMap
             collisions={filteredCollisions}
             onMapClick={handleMapClick}
@@ -620,6 +696,7 @@ export default function App() {
             excludedGeoIds={excludedGeoIds}
             onExcludedChange={setExcludedGeoIds}
             boundary={boundary}
+            outOfAreaKeys={outOfAreaSet}
           />
         </aside>
       </div>

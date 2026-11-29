@@ -473,36 +473,11 @@ export function getRepeatLocations(features) {
 }
 
 // Export all raw API fields as-is
-// Build CSV text for the given records: one row per record, every property column across all records.
-export function buildCSV(features) {
-  const rawKeys = [];
-  const seenKeys = new Set();
-  features.forEach(f => {
-    Object.keys(f.properties || {}).forEach(k => {
-      if (!seenKeys.has(k)) { seenKeys.add(k); rawKeys.push(k); }
-    });
-  });
-
-  const escapeCell = (v) => {
-    if (v === null || v === undefined) return "";
-    const s = String(v);
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-
-  const rows = features.map(f => {
-    const p = f.properties || {};
-    return rawKeys.map(k => escapeCell(p[k])).join(",");
-  });
-  return [rawKeys.join(","), ...rows].join("\n");
-}
-
-// Save a text file, asking the user where to put it ("Save as" dialog) when the browser supports it
+// Save a file (any Blob), asking the user where to put it ("Save as" dialog) when the browser supports it
 // (Chrome, Edge, Opera). Other browsers (Safari, Firefox) can't show that dialog from a web page, so
 // they fall back to a normal download into the Downloads folder (unless the browser is set to
 // "ask where to save each file"). Returns "saved", "cancelled" or "downloaded".
-export async function saveFileAs(text, filename, { mime = "text/plain", ext = ".txt", description = "File", bom = false } = {}) {
-  const blob = new Blob([bom ? "\uFEFF" + text : text], { type: `${mime};charset=utf-8;` });
-
+export async function saveBlobAs(blob, filename, { mime = "application/octet-stream", ext = "", description = "File" } = {}) {
   if (typeof window !== "undefined" && typeof window.showSaveFilePicker === "function") {
     try {
       const handle = await window.showSaveFilePicker({
@@ -528,8 +503,8 @@ export async function saveFileAs(text, filename, { mime = "text/plain", ext = ".
   return "downloaded";
 }
 
-// The leading BOM makes Excel read accented street names (e.g. French names) correctly.
-export async function exportToCSV(features, filename = "ottawa-collisions.csv") {
-  if (!features.length) return "cancelled";
-  return saveFileAs(buildCSV(features), filename, { mime: "text/csv", ext: ".csv", description: "CSV file", bom: true });
+// Same, for text (used for the settings file)
+export async function saveFileAs(text, filename, { mime = "text/plain", ext = ".txt", description = "File", bom = false } = {}) {
+  const blob = new Blob([bom ? "\uFEFF" + text : text], { type: `${mime};charset=utf-8;` });
+  return saveBlobAs(blob, filename, { mime, ext, description });
 }

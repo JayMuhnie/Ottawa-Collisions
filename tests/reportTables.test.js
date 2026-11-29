@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { makeFeature, makeDataset } from "./helpers/dataset.js";
 import { getAllLocations } from "../src/utils.js";
-import { isMidblock, locationSummary, summaryTables, mostFrequentLabel, displayName } from "../src/reportTables.js";
+import { isMidblock, locationSummary, summaryTables, mostFrequentLabel, displayName, dataPeriodLabel } from "../src/reportTables.js";
 
 const mk = (id, extra) => makeFeature(id, 45.4, -75.7, { Geo_ID: "0000001", Location: "A ST @ B ST (0000001)", ...extra });
 
@@ -62,5 +62,20 @@ describe("tie label", () => {
   it("lists every tied type (the table cell wraps onto more lines if needed)", () => {
     const f = ["01 - Approaching", "02 - Angle", "03 - Rear end", "07 - SMV other"].map((t, i) => mk(i + 1, { Initial_Impact_Type: t }));
     expect(mostFrequentLabel(locationSummary(getAllLocations(f)[0]))).toBe("Angle, Head-On, Rear-End, Single Vehicle (25%)");
+  });
+});
+
+describe("data period label", () => {
+  const yr = (...ys) => ys.map((y, i) => makeFeature(i + 1, 45.4, -75.7, { Accident_Year: y }));
+  it("plain range, single year, nothing", () => {
+    expect(dataPeriodLabel(yr(2019, 2020, 2021))).toBe("2019–2021");
+    expect(dataPeriodLabel(yr(2020, 2020))).toBe("2020");
+    expect(dataPeriodLabel([])).toBe("All years");
+  });
+  it("the layer's missing 2023 is an exclusion, not a filter", () => {
+    expect(dataPeriodLabel(yr(2017, 2018, 2019, 2020, 2021, 2022, 2024))).toBe("2017–2024 (excluding 2023)");
+  });
+  it("a real year filter is still reported as filtered", () => {
+    expect(dataPeriodLabel(yr(2017, 2019, 2022))).toBe("2017–2022 (filtered: 2017, 2019, 2022)");
   });
 });

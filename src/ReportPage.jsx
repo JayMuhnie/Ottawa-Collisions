@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { severityLabel, collisionTypeLabel, extractYear, involvementFlags, getAllLocations, namedLocationCount } from "./utils";
-import { summaryTables, mostFrequentLabel } from "./reportTables";
+import { summaryTables, mostFrequentLabel, dataPeriodLabel } from "./reportTables";
+import { SEV_ORDER, getTypes, buildCrossTab } from "./crossTab";
 
 // ── Constants ───────────────────────────────────────────────────────
-const SEV_ORDER   = ["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable", "Unknown"];
 const SEV_COLORS  = { "Fatal": "#e74c3c", "Non-fatal Injury": "#e67e22", "Property Damage Only": "#5dade2", "Non-Reportable": "#8e44ad", "Unknown": "#7f8c8d" };
 
 // ── Monochromatic SVG icons ──────────────────────────────────────────
@@ -40,39 +40,6 @@ const Icon = {
 };
 
 // ── Helpers ─────────────────────────────────────────────────────────
-
-// Collect all unique collision types across a list of features
-function getTypes(features) {
-  const s = new Set();
-  features.forEach(f => s.add(collisionTypeLabel((f.properties || {}).Initial_Impact_Type)));
-  return [...s].filter(t => t !== "Unknown").sort().concat([...s].filter(t => t === "Unknown"));
-}
-
-// Build severity × type matrix + year breakdown + involvement totals
-function buildStats(features) {
-  const matrix = {};
-  const years  = {};
-  let pedTotal = 0, cycTotal = 0, pedFatal = 0, cycFatal = 0;
-
-  SEV_ORDER.forEach(s => { matrix[s] = {}; });
-
-  features.forEach(f => {
-    const p   = f.properties || {};
-    const sev = severityLabel(p.Classification_Of_Accident);
-    const typ = collisionTypeLabel(p.Initial_Impact_Type);
-    const yr  = extractYear(p) || "Unknown";
-    const { ped, cyc } = involvementFlags(p);
-
-    if (!matrix[sev]) matrix[sev] = {};
-    matrix[sev][typ] = (matrix[sev][typ] || 0) + 1;
-    years[yr] = (years[yr] || 0) + 1;
-
-    if (ped) { pedTotal++; if (sev === "Fatal") pedFatal++; }
-    if (cyc) { cycTotal++; if (sev === "Fatal") cycFatal++; }
-  });
-
-  return { matrix, years, pedTotal, cycTotal, pedFatal, cycFatal };
-}
 
 // Shorten type labels for column headers
 function shortType(t) {
@@ -126,47 +93,14 @@ const css = {
   zero: { color: "#4a5a6a" },
 };
 
-// One "data period" label for the whole report, e.g. "2017–2024 (filtered: 2017, 2019)"
-function dataPeriodLabel(features) {
-  const yearKeys = [...new Set(features.map(f => extractYear(f.properties || {})).filter(Boolean))].sort();
-  if (yearKeys.length === 0) return "All years";
-  if (yearKeys.length === 1) return yearKeys[0];
-  const first = yearKeys[0], last = yearKeys[yearKeys.length - 1];
-  const span = parseInt(last) - parseInt(first) + 1;
-  return `${first}–${last}` + (yearKeys.length < span ? ` (filtered: ${yearKeys.join(", ")})` : "");
-}
-
-const rotTh = (extra = {}) => ({ ...css.th, padding: 0, height: 84, verticalAlign: "bottom", ...extra });
-const rotText = {
-  writingMode: "vertical-rl", transform: "rotate(180deg)", whiteSpace: "normal",
-  height: 70, margin: "0 auto 5px", textAlign: "left", lineHeight: 1.15,
-};
-
 // ── Cross-tab matrix table ───────────────────────────────────────────
 // globalTypes: fixed column set derived from the entire report dataset
 function CrossTab({ features, globalTypes }) {
-  const types = globalTypes || getTypes(features);
-  const { matrix, pedTotal, cycTotal } = buildStats(features);
-
-  const activeSevs = SEV_ORDER.filter(s =>
-    features.some(f => severityLabel((f.properties || {}).Classification_Of_Accident) === s)
-  );
-
-
-  const colTotals = {};
-  types.forEach(t => {
-    colTotals[t] = activeSevs.reduce((sum, s) => sum + (matrix[s]?.[t] || 0), 0);
-  });
-  const grandTotal = features.length;
-
-  const pedBySev = {}, cycBySev = {};
-  features.forEach(f => {
-    const p = f.properties || {};
-    const sev = severityLabel(p.Classification_Of_Accident);
-    const { ped, cyc } = involvementFlags(p);
-    if (ped) pedBySev[sev] = (pedBySev[sev] || 0) + 1;
-    if (cyc) cycBySev[sev] = (cycBySev[sev] || 0) + 1;
-  });
+  const ct = buildCrossTab(features, globalTypes);
+  const types = ct.types;
+  const grandTotal = ct.grand;
+  const pedTotal = ct.totals.ped, cycTotal = ct.totals.cyc;
+  const colTotals = ct.totals.counts;
 
   const cellBg = (val, rowTotal) => {
     if (!val || !rowTotal) return "transparent";
@@ -199,25 +133,26 @@ function CrossTab({ features, globalTypes }) {
           </tr>
         </thead>
         <tbody>
-          {activeSevs.map((sev, si) => {
-            const rowTotal = features.filter(f => severityLabel((f.properties || {}).Classification_Of_Accident) === sev).length;
+          {ct.rows.map((r, si) => {
+            const sev = r.sev;
+            const rowTotal = r.total;
             const rowPct = grandTotal ? Math.round(rowTotal / grandTotal * 100) : 0;
             return (
               <tr key={sev} style={{ background: si % 2 === 0 ? "transparent" : "rgba(255,255,255,0.012)" }}>
                 <td style={{ ...css.td, ...css.tdLabel, color: SEV_COLORS[sev] || "#dce4f0" }}>{sev}</td>
                 {types.map(t => {
-                  const val = matrix[sev]?.[t] || 0;
+                  const val = r.counts[t] || 0;
                   return (
                     <td key={t} style={{ ...css.td, background: cellBg(val, rowTotal), color: val ? "#e8ecf8" : css.zero.color }}>
                       {val || "—"}
                     </td>
                   );
                 })}
-                <td style={{ ...css.td, borderLeft: "2px solid #2a3350", color: pedBySev[sev] ? "#2ecc71" : css.zero.color }}>
-                  {pedBySev[sev] || "—"}
+                <td style={{ ...css.td, borderLeft: "2px solid #2a3350", color: r.ped ? "#2ecc71" : css.zero.color }}>
+                  {r.ped || "—"}
                 </td>
-                <td style={{ ...css.td, color: cycBySev[sev] ? "#2ecc71" : css.zero.color }}>
-                  {cycBySev[sev] || "—"}
+                <td style={{ ...css.td, color: r.cyc ? "#2ecc71" : css.zero.color }}>
+                  {r.cyc || "—"}
                 </td>
                 <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: SEV_COLORS[sev] || "#e8ecf8" }}>{rowTotal}</td>
                 <td style={{ ...css.td, color: "#9aa8b8", fontSize: 10, fontStyle: "italic" }}>{rowPct ? `${rowPct}%` : "—"}</td>
@@ -255,105 +190,6 @@ function CrossTab({ features, globalTypes }) {
           </tr>
         </tbody>
       </table>
-    </div>
-  );
-}
-
-// ── Summary overview table (one row per location) ───────────────────
-function SummaryTable({ locations, globalTypes }) {
-  const allFeatures = locations.flatMap(l => l.features);
-  const types = globalTypes;
-  const activeSevs = SEV_ORDER.filter(s =>
-    allFeatures.some(f => severityLabel((f.properties || {}).Classification_Of_Accident) === s)
-  );
-
-
-  return (
-    <div>
-      <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-        <thead>
-          <tr>
-            <th style={{ ...css.th, width: 24, padding: "7px 6px", whiteSpace: "nowrap" }}>#</th>
-            <th style={{ ...css.th, ...css.thLeft, minWidth: 160, whiteSpace: "nowrap" }}>Location</th>
-            {activeSevs.map(s => (
-              <th key={s} style={{ ...css.th, color: SEV_COLORS[s], width: 56 }}>
-                {s === "Property Damage Only" ? "PDO" : s === "Non-fatal Injury" ? "Injury" : s}
-              </th>
-            ))}
-            <th style={{ ...css.th, borderLeft: "2px solid #2a3350", width: 44, color: "#2ecc71" }}>
-              Ped
-            </th>
-            <th style={{ ...css.th, width: 44, color: "#2ecc71" }}>
-              Cyc
-            </th>
-            <th style={{ ...css.th, borderLeft: "2px solid #2a3350", background: "#111620", whiteSpace: "nowrap" }}>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {locations.map((loc, i) => {
-            const { pedTotal, cycTotal } = buildStats(loc.features);
-            const sevCounts = {};
-            loc.features.forEach(f => {
-              const s = severityLabel((f.properties || {}).Classification_Of_Accident);
-              sevCounts[s] = (sevCounts[s] || 0) + 1;
-            });
-            return (
-              <tr key={loc.key} style={{ background: i % 2 === 0 ? "transparent" : "rgba(255,255,255,0.012)" }}>
-                <td style={{ ...css.td, color: "#7a8fa8", fontSize: 10, padding: "6px" }}>{i + 1}</td>
-                <td style={{ ...css.td, ...css.tdLabel, color: "#e8ecf8" }}>
-                  {loc.name.replace(/\s*\([^)]*\)\s*$/, "")}
-                </td>
-                {activeSevs.map(s => (
-                  <td key={s} style={{ ...css.td, color: sevCounts[s] ? SEV_COLORS[s] : css.zero.color }}>
-                    {sevCounts[s] || "—"}
-                  </td>
-                ))}
-                <td style={{ ...css.td, borderLeft: "2px solid #2a3350", color: pedTotal ? "#2ecc71" : css.zero.color }}>{pedTotal || "—"}</td>
-                <td style={{ ...css.td, color: cycTotal ? "#2ecc71" : css.zero.color }}>{cycTotal || "—"}</td>
-                <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: "#e8ecf8" }}>{loc.features.length}</td>
-              </tr>
-            );
-          })}
-          <tr style={{ borderTop: "2px solid #2a3350" }}>
-            <td style={{ ...css.td, ...css.tdTotal }} />
-            <td style={{ ...css.td, ...css.tdLabel, ...css.tdTotal, color: "#a8b8cc" }}>Total</td>
-            {activeSevs.map(s => {
-              const n = allFeatures.filter(f => severityLabel((f.properties || {}).Classification_Of_Accident) === s).length;
-              return <td key={s} style={{ ...css.td, ...css.tdTotal, color: n ? SEV_COLORS[s] : css.zero.color }}>{n || "—"}</td>;
-            })}
-            <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: "#2ecc71" }}>
-              {allFeatures.filter(f => involvementFlags(f.properties || {}).ped).length || "—"}
-            </td>
-            <td style={{ ...css.td, ...css.tdTotal, color: "#2ecc71" }}>
-              {allFeatures.filter(f => involvementFlags(f.properties || {}).cyc).length || "—"}
-            </td>
-            <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: "#e8ecf8", fontWeight: 700, fontSize: 13 }}>{allFeatures.length}</td>
-          </tr>
-        </tbody>
-      </table>
-      </div>
-    </div>
-  );
-}
-
-// ── Per-location section ─────────────────────────────────────────────
-function LocationDetail({ loc, index, globalTypes }) {
-  const name = loc.name.replace(/\s*\([^)]*\)\s*$/, "");
-  return (
-    <div className="location-block" style={{ marginBottom: 36 }}>
-      <div style={{
-        display: "flex", alignItems: "center", gap: 12,
-        borderBottom: "2px solid #1e2535", paddingBottom: 8, marginBottom: 14,
-      }}>
-        <span style={{
-          fontSize: 10, fontWeight: 700, color: "#0078C8",
-          fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-          background: "rgba(0,120,200,0.12)", borderRadius: 4, padding: "2px 7px",
-        }}>#{index + 1}</span>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e8ecf8", flex: 1 }}>{name}</h3>
-      </div>
-      <CrossTab features={loc.features} globalTypes={globalTypes} />
     </div>
   );
 }

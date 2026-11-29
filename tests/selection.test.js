@@ -3,7 +3,7 @@ import { makeDataset, makeFeature, destination, mulberry32 } from "./helpers/dat
 import { installFakeArcgis } from "./helpers/fakeArcgis.js";
 import { expectedRadius, expectedPolygon, chordDistanceM, insidePolygonMercator, idSet, setDiff, distanceToPolygonEdgeM } from "./helpers/oracle.js";
 import { selectInRadius, selectInPolygon, visibleCollisions, outOfAreaKeys } from "../src/selection.js";
-import { buildCSV, exportToCSV, saveFileAs, getAllLocations, featureKeysInLocations, featureKey, ownLocationKey, applyFilters, pointInPolygon } from "../src/utils.js";
+import { saveFileAs, getAllLocations, featureKeysInLocations, featureKey, ownLocationKey, applyFilters, pointInPolygon } from "../src/utils.js";
 
 const ids = (fs) => idSet(fs);
 const data = makeDataset(42, 500).features;
@@ -135,7 +135,7 @@ describe("out-of-area (same Geo_ID) records", () => {
   });
 });
 
-describe("filters, exclusion and export", () => {
+describe("filters and exclusion", () => {
   let sel;
   beforeEach(async () => {
     const f = data[1000]; const [lng, lat] = f.geometry.coordinates;
@@ -162,26 +162,6 @@ describe("filters, exclusion and export", () => {
       /^0[12]/.test(f.properties.Classification_Of_Accident));
     expect(setDiff(ids(got), ids(ref))).toEqual([]);
     expect(setDiff(ids(ref), ids(got))).toEqual([]);
-  });
-
-  it("CSV has one row per visible record, correct IDs, and survives a round trip", () => {
-    const rows = visibleCollisions(sel.features, { years: ["2019"], types: [], severity: [], involvement: [] }, new Set());
-    const withNasty = [...rows.slice(0, 3)].map((f, i) => ({ ...f, properties: { ...f.properties, Location: ['A "quoted", St', "line\nbreak", "café ÉCOLE\r\n"][i] } }));
-    const csv = buildCSV([...rows, ...withNasty]);
-    // minimal RFC4180 parser
-    const out = []; let row = [], cell = "", q = false;
-    for (let i = 0; i < csv.length; i++) {
-      const ch = csv[i];
-      if (q) { if (ch === '"') { if (csv[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
-      else if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; }
-      else if (ch === "\n") { row.push(cell); out.push(row); row = []; cell = ""; } else cell += ch;
-    }
-    row.push(cell); out.push(row);
-    const head = out[0], body = out.slice(1);
-    expect(body.length).toBe(rows.length + withNasty.length);
-    const oi = head.indexOf("OBJECTID"), li = head.indexOf("Location");
-    body.slice(0, rows.length).forEach((r, i) => expect(r[oi]).toBe(String(rows[i].properties.OBJECTID)));
-    body.slice(rows.length).forEach((r, i) => expect(r[li]).toBe(withNasty[i].properties.Location));
   });
 
   it("featureKey never collapses distinct records", () => {
@@ -252,35 +232,6 @@ describe("yellow 'outside area' flag always agrees with the drawn boundary", () 
       expect(flagged.has(featureKey(x))).toBe(!insidePolygonMercator(poly, py, px));
     });
     expect(flagged.size).toBe(r.outOfAreaIds.length);
-  });
-});
-
-describe("exportToCSV save dialog", () => {
-  const feats = [makeFeature(1, 45.4, -75.7, { Location: "A" })];
-  const read = async (blob) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await blob.arrayBuffer());
-  afterEach(() => { delete globalThis.window; delete globalThis.document; });
-
-  it("uses the Save-as dialog when available and writes the exact CSV", async () => {
-    let written, opts;
-    globalThis.window = { showSaveFilePicker: async (o) => { opts = o; return { createWritable: async () => ({ write: async (b) => { written = b; }, close: async () => {} }) }; } };
-    expect(await exportToCSV(feats)).toBe("saved");
-    expect(opts.suggestedName).toBe("ottawa-collisions.csv");
-    expect(await read(written)).toBe("﻿" + buildCSV(feats));
-  });
-  it("does nothing (and no download) if the user cancels", async () => {
-    let downloaded = false;
-    globalThis.window = { showSaveFilePicker: async () => { throw Object.assign(new Error("x"), { name: "AbortError" }); } };
-    globalThis.document = { createElement: () => { downloaded = true; return {}; } };
-    expect(await exportToCSV(feats)).toBe("cancelled");
-    expect(downloaded).toBe(false);
-  });
-  it("falls back to a normal download when the browser has no Save-as dialog", async () => {
-    let clicked = false;
-    globalThis.window = {};
-    globalThis.document = { createElement: () => ({ click: () => { clicked = true; } }) };
-    globalThis.URL.createObjectURL = () => "blob:x"; globalThis.URL.revokeObjectURL = () => {};
-    expect(await exportToCSV(feats)).toBe("downloaded");
-    expect(clicked).toBe(true);
   });
 });
 
