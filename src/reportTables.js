@@ -13,6 +13,11 @@ export function displayName(loc) {
   return String(loc?.name ?? "").replace(/\s*\([^)]*\)\s*$/, "");
 }
 
+// Footnote for the location summary tables (report and Excel). The pedestrian and cyclist columns are counts of
+// collisions that are already in "Collisions"; nothing is added to the total, and a collision involving both
+// is counted once in the total and once in each of the two columns.
+export const PED_CYC_NOTE = "The Pedestrians and Cyclists columns count collisions already included in the Collisions total. They are not added to it. A collision involving both is counted in each column.";
+
 // One summary row for a location (loc.features includes nearby-matched records, same as the rest of the report)
 export function locationSummary(loc) {
   const features = loc.features || [];

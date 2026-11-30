@@ -1,7 +1,7 @@
 // Excel export: a "Summary" sheet with the report's tables and a "Collisions" sheet with every row.
 // Everything is computed from the same functions the report uses (crossTab.js / reportTables.js).
 import { buildCrossTab, getTypes } from "./crossTab.js";
-import { summaryTables, mostFrequentLabel, dataPeriodLabel } from "./reportTables.js";
+import { summaryTables, mostFrequentLabel, dataPeriodLabel, PED_CYC_NOTE } from "./reportTables.js";
 import { getAllLocations, featureKey, namedLocationCount, saveBlobAs } from "./utils.js";
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -153,7 +153,10 @@ export async function buildWorkbook({ features, outOfAreaKeys = new Set(), bound
       ws.getRow(r).height = Math.max(16, lines * 15);
       r++;
     });
-    r++;
+    const note = ws.getCell(r, 1); note.value = PED_CYC_NOTE; note.font = { italic: true, size: 9, color: { argb: "FF555555" } };
+    note.alignment = { wrapText: true, vertical: "top" };
+    ws.mergeCells(r, 1, r, 9); ws.getRow(r).height = 28;
+    r += 2;
   };
   locTable(tables.intersections, "Intersection", "Summary of Collision Locations and Injury Causing Collisions");
   locTable(tables.midblocks, "Mid-Block Location", "Summary of Mid-Block Collisions and Injury Causing Collisions");

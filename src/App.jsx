@@ -524,6 +524,7 @@ export default function App() {
 
     return (
       <ReportPage
+        theme={theme}
         collisions={filteredCollisions}
         locationLabel={locationLabel}
         boundary={boundary}

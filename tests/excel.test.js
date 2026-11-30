@@ -74,6 +74,11 @@ describe("Summary sheet", () => {
     expect(flat).toContain("Selection: Radius 250 m around 45.42150, -75.69720");
     expect(flat.some(t => t === `Collisions: ${data.length} across ${new Set(data.map(f => f.properties.Geo_ID || f.properties.Location).filter(Boolean)).size} named locations`) || flat.some(t => t.startsWith("Collisions: 15"))).toBe(true);
   });
+  it("each location table has the note that pedestrian and cyclist columns do not add to the total", () => {
+    const notes = cells().filter(r => String(r.v[0] ?? "").startsWith("The Pedestrians and Cyclists columns count collisions already included"));
+    expect(notes.length).toBe(2);
+    notes.forEach(r => expect(r.v[0]).toContain("They are not added to it."));
+  });
   it("severity table totals match an independent count of the raw codes", () => {
     const rows = cells();
     // counted straight from the raw columns: Max_Injury for injuries, classification for the rest

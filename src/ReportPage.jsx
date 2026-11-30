@@ -1,12 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { collisionSeverity, collisionTypeLabel, extractYear, involvementFlags, getAllLocations, namedLocationCount } from "./utils";
-import { summaryTables, mostFrequentLabel, dataPeriodLabel } from "./reportTables";
+import { summaryTables, mostFrequentLabel, dataPeriodLabel, PED_CYC_NOTE } from "./reportTables";
 import { SEV_ORDER, getTypes, buildCrossTab } from "./crossTab";
 import { renderStaticMap } from "./staticMap";
 import { outOfAreaKeys as computeOutOfArea } from "./selection";
 
 // ── Constants ───────────────────────────────────────────────────────
-const SEV_COLORS  = { "Fatal": "#e74c3c", "Major Injury": "#e67e22", "Minor/Minimal Injury": "#f1c40f", "Injury (level unknown)": "#d98c5f", "Property Damage Only": "#5dade2", "Non-Reportable": "#8e44ad", "Unknown": "#7f8c8d" };
+const SEV_COLORS  = { "Fatal": "var(--r-sev-fatal)", "Major Injury": "var(--r-sev-major)", "Minor/Minimal Injury": "var(--r-sev-minor)", "Injury (level unknown)": "var(--r-sev-unk)", "Property Damage Only": "var(--r-sev-pdo)", "Non-Reportable": "var(--r-sev-nr)", "Unknown": "var(--r-sev-other)" };
+
+// Colours for the on-screen preview. Printing is always black on white (see the print rules below).
+export const REPORT_THEMES = {
+  dark: {
+    "--r-bg": "#0d1117", "--r-text": "#dce4f0", "--r-strong": "#e8ecf8", "--r-muted": "#a8b8cc", "--r-dim": "#7a8fa8", "--r-soft": "#9aa8b8",
+    "--r-border": "#1e2535", "--r-border2": "#2a3350", "--r-rowline": "#1a2030", "--r-head": "#141920", "--r-total": "#111620", "--r-zero": "#4a5a6a",
+    "--r-stripe": "rgba(255,255,255,0.012)", "--r-tile": "rgba(255,255,255,0.03)", "--r-bar": "rgba(13,17,23,0.96)", "--r-bar-line": "rgba(255,255,255,0.07)",
+    "--r-btn": "rgba(255,255,255,0.06)", "--r-btn-line": "rgba(255,255,255,0.12)", "--r-green": "#2ecc71",
+    "--r-sev-fatal": "#e74c3c", "--r-sev-major": "#e67e22", "--r-sev-minor": "#f1c40f", "--r-sev-unk": "#d98c5f", "--r-sev-pdo": "#5dade2", "--r-sev-nr": "#8e44ad", "--r-sev-other": "#7f8c8d",
+  },
+  light: {
+    "--r-bg": "#f4f6f9", "--r-text": "#1f2937", "--r-strong": "#111827", "--r-muted": "#4b5563", "--r-dim": "#6b7280", "--r-soft": "#6b7280",
+    "--r-border": "#d3d9e2", "--r-border2": "#b6bfcc", "--r-rowline": "#e4e8ee", "--r-head": "#e8ecf2", "--r-total": "#dfe5ed", "--r-zero": "#a3acb9",
+    "--r-stripe": "rgba(0,0,0,0.025)", "--r-tile": "rgba(0,0,0,0.03)", "--r-bar": "rgba(244,246,249,0.96)", "--r-bar-line": "rgba(0,0,0,0.09)",
+    "--r-btn": "rgba(0,0,0,0.04)", "--r-btn-line": "rgba(0,0,0,0.18)", "--r-green": "#16895a",
+    "--r-sev-fatal": "#c0392b", "--r-sev-major": "#d35400", "--r-sev-minor": "#a67c00", "--r-sev-unk": "#b9693a", "--r-sev-pdo": "#2475b0", "--r-sev-nr": "#7d3c98", "--r-sev-other": "#6b7280",
+  },
+};
 
 // ── Monochromatic SVG icons ──────────────────────────────────────────
 const Icon = {
@@ -54,15 +72,15 @@ function shortType(t) {
 // ── Shared styles ────────────────────────────────────────────────────
 const css = {
   th: {
-    background: "#141920",
-    color: "#a8b8cc",
+    background: "var(--r-head)",
+    color: "var(--r-muted)",
     fontSize: 9,
     fontWeight: 700,
     letterSpacing: "0.07em",
     textTransform: "uppercase",
     padding: "6px 5px",
     textAlign: "center",
-    border: "1px solid #1e2535",
+    border: "1px solid var(--r-border)",
     // Allow wrapping ONLY at spaces/hyphens, never mid-word
     whiteSpace: "normal",
     wordBreak: "keep-all",
@@ -74,8 +92,8 @@ const css = {
   thLeft: { textAlign: "left" },
   td: {
     padding: "6px 6px",
-    color: "#dce4f0",
-    border: "1px solid #1a2030",
+    color: "var(--r-text)",
+    border: "1px solid var(--r-rowline)",
     fontSize: 12,
     textAlign: "center",
     fontVariantNumeric: "tabular-nums",
@@ -90,9 +108,9 @@ const css = {
   },
   tdTotal: {
     fontWeight: 700,
-    background: "#141920",
+    background: "var(--r-head)",
   },
-  zero: { color: "#4a5a6a" },
+  zero: { color: "var(--r-zero)" },
 };
 
 // Rotated column headers (collision types): text runs bottom-to-top. Full names, never abbreviated;
@@ -151,10 +169,10 @@ function CrossTab({ features, globalTypes }) {
             {types.map(t => (
               <th key={t} className="rot" style={rotTh()}><div style={rotText}>{shortType(t)}</div></th>
             ))}
-            <th className="rot" style={rotTh({ borderLeft: "2px solid #2a3350", color: "#2ecc71" })}><div style={rotText}>Pedestrian</div></th>
-            <th className="rot" style={rotTh({ color: "#2ecc71" })}><div style={rotText}>Cyclist</div></th>
-            <th style={{ ...css.th, borderLeft: "2px solid #2a3350", background: "#111620", whiteSpace: "nowrap" }}>Total</th>
-            <th style={{ ...css.th, background: "#111620", fontStyle: "italic", color: "#7a8fa8", whiteSpace: "nowrap" }}>%</th>
+            <th className="rot" style={rotTh({ borderLeft: "2px solid var(--r-border2)", color: "var(--r-green)" })}><div style={rotText}>Pedestrian</div></th>
+            <th className="rot" style={rotTh({ color: "var(--r-green)" })}><div style={rotText}>Cyclist</div></th>
+            <th style={{ ...css.th, borderLeft: "2px solid var(--r-border2)", background: "var(--r-total)", whiteSpace: "nowrap" }}>Total</th>
+            <th style={{ ...css.th, background: "var(--r-total)", fontStyle: "italic", color: "var(--r-dim)", whiteSpace: "nowrap" }}>%</th>
           </tr>
         </thead>
         <tbody>
@@ -163,54 +181,54 @@ function CrossTab({ features, globalTypes }) {
             const rowTotal = r.total;
             const rowPct = grandTotal ? Math.round(rowTotal / grandTotal * 100) : 0;
             return (
-              <tr key={sev} style={{ background: si % 2 === 0 ? "transparent" : "rgba(255,255,255,0.012)" }}>
-                <td style={{ ...css.td, ...css.tdLabel, color: SEV_COLORS[sev] || "#dce4f0" }}>{sev}</td>
+              <tr key={sev} style={{ background: si % 2 === 0 ? "transparent" : "var(--r-stripe)" }}>
+                <td style={{ ...css.td, ...css.tdLabel, color: SEV_COLORS[sev] || "var(--r-text)" }}>{sev}</td>
                 {types.map(t => {
                   const val = r.counts[t] || 0;
                   return (
-                    <td key={t} style={{ ...css.td, background: cellBg(val, rowTotal), color: val ? "#e8ecf8" : css.zero.color }}>
+                    <td key={t} style={{ ...css.td, background: cellBg(val, rowTotal), color: val ? "var(--r-strong)" : css.zero.color }}>
                       {val || "—"}
                     </td>
                   );
                 })}
-                <td style={{ ...css.td, borderLeft: "2px solid #2a3350", color: r.ped ? "#2ecc71" : css.zero.color }}>
+                <td style={{ ...css.td, borderLeft: "2px solid var(--r-border2)", color: r.ped ? "var(--r-green)" : css.zero.color }}>
                   {r.ped || "—"}
                 </td>
-                <td style={{ ...css.td, color: r.cyc ? "#2ecc71" : css.zero.color }}>
+                <td style={{ ...css.td, color: r.cyc ? "var(--r-green)" : css.zero.color }}>
                   {r.cyc || "—"}
                 </td>
-                <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: SEV_COLORS[sev] || "#e8ecf8" }}>{rowTotal}</td>
-                <td style={{ ...css.td, color: "#9aa8b8", fontSize: 10, fontStyle: "italic" }}>{rowPct ? `${rowPct}%` : "—"}</td>
+                <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid var(--r-border2)", color: SEV_COLORS[sev] || "var(--r-strong)" }}>{rowTotal}</td>
+                <td style={{ ...css.td, color: "var(--r-soft)", fontSize: 10, fontStyle: "italic" }}>{rowPct ? `${rowPct}%` : "—"}</td>
               </tr>
             );
           })}
-          <tr style={{ borderTop: "2px solid #2a3350" }}>
-            <td style={{ ...css.td, ...css.tdLabel, ...css.tdTotal, color: "#a8b8cc" }}>Total</td>
+          <tr style={{ borderTop: "2px solid var(--r-border2)" }}>
+            <td style={{ ...css.td, ...css.tdLabel, ...css.tdTotal, color: "var(--r-muted)" }}>Total</td>
             {types.map(t => (
-              <td key={t} style={{ ...css.td, ...css.tdTotal, color: colTotals[t] ? "#e8ecf8" : css.zero.color }}>{colTotals[t] || "—"}</td>
+              <td key={t} style={{ ...css.td, ...css.tdTotal, color: colTotals[t] ? "var(--r-strong)" : css.zero.color }}>{colTotals[t] || "—"}</td>
             ))}
-            <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: pedTotal ? "#2ecc71" : css.zero.color }}>{pedTotal || "—"}</td>
-            <td style={{ ...css.td, ...css.tdTotal, color: cycTotal ? "#2ecc71" : css.zero.color }}>{cycTotal || "—"}</td>
-            <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid #2a3350", color: "#e8ecf8", fontSize: 13, fontWeight: 700 }}>{grandTotal}</td>
-            <td style={{ ...css.td, ...css.tdTotal, color: "#9aa8b8", fontSize: 10, fontStyle: "italic" }}>100%</td>
+            <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid var(--r-border2)", color: pedTotal ? "var(--r-green)" : css.zero.color }}>{pedTotal || "—"}</td>
+            <td style={{ ...css.td, ...css.tdTotal, color: cycTotal ? "var(--r-green)" : css.zero.color }}>{cycTotal || "—"}</td>
+            <td style={{ ...css.td, ...css.tdTotal, borderLeft: "2px solid var(--r-border2)", color: "var(--r-strong)", fontSize: 13, fontWeight: 700 }}>{grandTotal}</td>
+            <td style={{ ...css.td, ...css.tdTotal, color: "var(--r-soft)", fontSize: 10, fontStyle: "italic" }}>100%</td>
           </tr>
           <tr>
-            <td style={{ ...css.td, ...css.tdLabel, color: "#7a8fa8", fontSize: 10, fontStyle: "italic" }}>% of total</td>
+            <td style={{ ...css.td, ...css.tdLabel, color: "var(--r-dim)", fontSize: 10, fontStyle: "italic" }}>% of total</td>
             {types.map(t => {
               const pct = grandTotal ? Math.round((colTotals[t] || 0) / grandTotal * 100) : 0;
               return (
-                <td key={t} style={{ ...css.td, color: pct ? "#9aa8b8" : css.zero.color, fontSize: 10, fontStyle: "italic" }}>
+                <td key={t} style={{ ...css.td, color: pct ? "var(--r-soft)" : css.zero.color, fontSize: 10, fontStyle: "italic" }}>
                   {pct ? `${pct}%` : "—"}
                 </td>
               );
             })}
-            <td style={{ ...css.td, borderLeft: "2px solid #2a3350", color: pedTotal ? "#9aa8b8" : css.zero.color, fontSize: 10, fontStyle: "italic" }}>
+            <td style={{ ...css.td, borderLeft: "2px solid var(--r-border2)", color: pedTotal ? "var(--r-soft)" : css.zero.color, fontSize: 10, fontStyle: "italic" }}>
               {pedTotal && grandTotal ? `${Math.round(pedTotal / grandTotal * 100)}%` : "—"}
             </td>
-            <td style={{ ...css.td, color: cycTotal ? "#9aa8b8" : css.zero.color, fontSize: 10, fontStyle: "italic" }}>
+            <td style={{ ...css.td, color: cycTotal ? "var(--r-soft)" : css.zero.color, fontSize: 10, fontStyle: "italic" }}>
               {cycTotal && grandTotal ? `${Math.round(cycTotal / grandTotal * 100)}%` : "—"}
             </td>
-            <td style={{ ...css.td, borderLeft: "2px solid #2a3350", color: "#9aa8b8", fontSize: 10, fontStyle: "italic" }}>—</td>
+            <td style={{ ...css.td, borderLeft: "2px solid var(--r-border2)", color: "var(--r-soft)", fontSize: 10, fontStyle: "italic" }}>—</td>
             <td style={{ ...css.td, color: css.zero.color, fontSize: 10 }}>—</td>
           </tr>
         </tbody>
@@ -223,13 +241,13 @@ function CrossTab({ features, globalTypes }) {
 // Both tables share one layout so they line up with each other.
 function LocationSummaryTable({ rows, firstHeader, title }) {
   if (!rows.length) return null;
-  const green = { color: "#2ecc71" };
+  const green = { color: "var(--r-green)" };
   return (
     <div style={{ marginBottom: 36 }} className="summary-block">
-      <h2 style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
+      <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--r-muted)", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
         {title}
       </h2>
-      <div className="summary-card" style={{ border: "1px solid #1e2535", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
+      <div className="summary-card" style={{ border: "1px solid var(--r-border)", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
         <table className="sumtab" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, tableLayout: "fixed" }}>
           <colgroup>
             <col style={{ width: "25%" }} />
@@ -265,6 +283,7 @@ function LocationSummaryTable({ rows, firstHeader, title }) {
             ))}
           </tbody>
         </table>
+        <div className="table-note" data-testid="ped-cyc-note" style={{ marginTop: 8, fontSize: 10, fontStyle: "italic", color: "var(--r-dim)" }}>{PED_CYC_NOTE}</div>
       </div>
     </div>
   );
@@ -277,13 +296,13 @@ function LocationDetail({ loc, index, globalTypes }) {
     <div className="location-block" style={{ marginBottom: 36 }}>
       <div style={{
         display: "flex", alignItems: "center", gap: 12,
-        borderBottom: "2px solid #1e2535", paddingBottom: 8, marginBottom: 14,
+        borderBottom: "2px solid var(--r-border)", paddingBottom: 8, marginBottom: 14,
       }}>
         <span style={{
           fontSize: 10, fontWeight: 700, color: "#0078C8",
           background: "rgba(0,120,200,0.12)", borderRadius: 4, padding: "2px 7px",
         }}>#{index + 1}</span>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e8ecf8", flex: 1 }}>{name}</h3>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "var(--r-strong)", flex: 1 }}>{name}</h3>
       </div>
       <CrossTab features={loc.features} globalTypes={globalTypes} />
     </div>
@@ -291,7 +310,7 @@ function LocationDetail({ loc, index, globalTypes }) {
 }
 
 // ── Main ─────────────────────────────────────────────────────────────
-export default function ReportPage({ collisions, locationLabel, boundary, onBack }) {
+export default function ReportPage({ collisions, locationLabel, boundary, onBack, theme = "dark" }) {
   const locations = useMemo(() => getAllLocations(collisions), [collisions]);
   const tables = useMemo(() => summaryTables(locations), [locations]);
   const groupedCount = useMemo(() => locations.reduce((sum, l) => sum + l.features.length, 0), [locations]);
@@ -327,11 +346,12 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   }, [mapOn, collisions, boundary]);
 
   return (
-    <div style={{
+    <div data-report-theme={theme === "light" ? "light" : "dark"} style={{
+      ...(REPORT_THEMES[theme] || REPORT_THEMES.dark),
       minHeight: "100vh",
-      background: "#0d1117",
+      background: "var(--r-bg)",
       fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-      color: "#dce4f0",
+      color: "var(--r-text)",
     }}>
       <style>{`
         * { box-sizing: border-box; }
@@ -417,20 +437,20 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
       {/* Toolbar */}
       <div className="no-print" style={{
         position: "sticky", top: 0, zIndex: 100,
-        background: "rgba(13,17,23,0.96)", backdropFilter: "blur(8px)",
-        borderBottom: "1px solid rgba(255,255,255,0.07)",
+        background: "var(--r-bar)", backdropFilter: "blur(8px)",
+        borderBottom: "1px solid var(--r-bar-line)",
         padding: "10px 28px", display: "flex", alignItems: "center", gap: 12,
       }}>
         <button onClick={onBack} style={{
-          background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)",
-          borderRadius: 6, color: "#a8b8cc", padding: "6px 14px",
+          background: "var(--r-btn)", border: "1px solid var(--r-btn-line)",
+          borderRadius: 6, color: "var(--r-muted)", padding: "6px 14px",
           fontSize: 12, cursor: "pointer",
         }}>{Icon.back} Back to Map</button>
         <div style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, color: "#7a8fa8" }}>
+        <span style={{ fontSize: 11, color: "var(--r-dim)" }}>
           {collisions.length} collisions · {locations.length} locations
         </span>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#a8b8cc", cursor: "pointer" }}
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--r-muted)", cursor: "pointer" }}
           title="Show a map of the selection area at the top of the report">
           <input type="checkbox" checked={mapOn} onChange={e => setMapOn(e.target.checked)} style={{ accentColor: "#0078C8" }} />
           Include map
@@ -447,47 +467,47 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
       <div className="report-content" style={{ maxWidth: 960, margin: "0 auto", padding: "32px 28px" }}>
 
         {/* Report title */}
-        <div className="report-title" style={{ marginBottom: 28, paddingBottom: 20, paddingTop: 16, borderTop: "4px solid #0078C8", borderBottom: "1px solid #1e2535" }}>
+        <div className="report-title" style={{ marginBottom: 28, paddingBottom: 20, paddingTop: 16, borderTop: "4px solid #0078C8", borderBottom: "1px solid var(--r-border)" }}>
           <div style={{ fontSize: 9, letterSpacing: "0.2em", color: "#0078C8", marginBottom: 6, textTransform: "uppercase" }}>
             City of Ottawa Collisions (Open Data) · {generated}
           </div>
-          <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 700, color: "#e8ecf8" }}>
+          <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 700, color: "var(--r-strong)" }}>
             Collision Summary Report
           </h1>
-          <div style={{ fontSize: 11, color: "#7a8fa8" }}>
-            Data period: <span style={{ color: "#a8b8cc", fontWeight: 600 }}>{dataPeriodLabel(collisions)}</span>
+          <div style={{ fontSize: 11, color: "var(--r-dim)" }}>
+            Data period: <span style={{ color: "var(--r-muted)", fontWeight: 600 }}>{dataPeriodLabel(collisions)}</span>
           </div>
 
           {/* KPI row */}
           <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
             {[
-              { label: "Total",     value: collisions.length, color: "#e8ecf8" },
-              { label: "Fatal",     value: totalFatal,         color: "#e74c3c" },
-              { label: "Major",     value: totalMajor,         color: "#e67e22" },
-              { label: "Minor",     value: totalMinor,         color: "#f1c40f" },
+              { label: "Total",     value: collisions.length, color: "var(--r-strong)" },
+              { label: "Fatal",     value: totalFatal,         color: SEV_COLORS["Fatal"] },
+              { label: "Major",     value: totalMajor,         color: SEV_COLORS["Major Injury"] },
+              { label: "Minor",     value: totalMinor,         color: SEV_COLORS["Minor/Minimal Injury"] },
               { label: "Locations", value: locations.length,   color: "#0078C8" },
-              { label: "Ped",       value: totalPed,            color: "#2ecc71" },
-              { label: "Cyc",       value: totalCyc,            color: "#2ecc71" },
+              { label: "Ped",       value: totalPed,            color: "var(--r-green)" },
+              { label: "Cyc",       value: totalCyc,            color: "var(--r-green)" },
             ].map(({ label, value, color }) => (
               <div key={label} style={{
-                background: "rgba(255,255,255,0.03)", border: "1px solid #1e2535",
+                background: "var(--r-tile)", border: "1px solid var(--r-border)",
                 borderRadius: 8, padding: "10px 12px", flex: "1 1 80px", minWidth: 0, boxSizing: "border-box",
               }}>
                 <div style={{ fontSize: 20, fontWeight: 700, color }}>{value}</div>
-                <div style={{ fontSize: 9, color: "#7a8fa8", letterSpacing: "0.1em", marginTop: 2, textTransform: "uppercase" }}>{label}</div>
+                <div style={{ fontSize: 9, color: "var(--r-dim)", letterSpacing: "0.1em", marginTop: 2, textTransform: "uppercase" }}>{label}</div>
               </div>
             ))}
           </div>
 
           {/* Data integrity notice */}
-          <div style={{ marginTop: 14, fontSize: 11, color: "#7a8fa8" }}>
+          <div style={{ marginTop: 14, fontSize: 11, color: "var(--r-dim)" }}>
             {collisions.length} collision{collisions.length !== 1 ? "s" : ""} across {locations.length} named location{locations.length !== 1 ? "s" : ""}
             {groupedCount < collisions.length && (
-              <span style={{ color: "#e67e22" }}> · {collisions.length - groupedCount} without location data (included in totals only)</span>
+              <span style={{ color: "var(--r-sev-major)" }}> · {collisions.length - groupedCount} without location data (included in totals only)</span>
             )}
             <span> · Minor includes minimal injuries</span>
             {totalInjuryUnknown > 0 && (
-              <span style={{ color: "#e67e22" }}> · {totalInjuryUnknown} injury collision{totalInjuryUnknown !== 1 ? "s" : ""} with no readable Max_Injury (shown as "Injury (level unknown)")</span>
+              <span style={{ color: "var(--r-sev-major)" }}> · {totalInjuryUnknown} injury collision{totalInjuryUnknown !== 1 ? "s" : ""} with no readable Max_Injury (shown as "Injury (level unknown)")</span>
             )}
           </div>
         </div>
@@ -495,20 +515,20 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         {/* ── Map of the selection (optional) ── */}
         {mapOn && (
           <div className="map-block" style={{ marginBottom: 36 }}>
-            <h2 className="section-heading" style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
+            <h2 className="section-heading" style={{ fontSize: 13, fontWeight: 700, color: "var(--r-muted)", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
               Selection Area
             </h2>
             {map.image ? (
               <>
                 <img className="report-map" src={map.image.dataUrl} alt="Map of the selection area with collisions coloured by severity"
-                  style={{ display: "block", width: "100%", height: "auto", border: "1px solid #1e2535" }} />
-                <div style={{ fontSize: 10, color: "#7a8fa8", marginTop: 6 }}>
+                  style={{ display: "block", width: "100%", height: "auto", border: "1px solid var(--r-border)" }} />
+                <div style={{ fontSize: 10, color: "var(--r-dim)", marginTop: 6 }}>
                   Collisions are coloured by severity{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
                   {!map.image.tilesUsed && " The basemap could not be loaded, so only the collisions and selection area are shown."}
                 </div>
               </>
             ) : (
-              <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed #2a3350", color: "#7a8fa8", fontSize: 12 }}>
+              <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--r-border2)", color: "var(--r-dim)", fontSize: 12 }}>
                 Preparing map…
               </div>
             )}
@@ -517,10 +537,10 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
 
         {/* ── Section 1: All locations combined cross-tab ── */}
         <div className="keep-together" style={{ marginBottom: 36 }}>
-          <h2 style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
+          <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--r-muted)", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
             All Locations — Summary
           </h2>
-          <div className="summary-card" style={{ border: "1px solid #1e2535", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
+          <div className="summary-card" style={{ border: "1px solid var(--r-border)", borderRadius: 8, overflow: "hidden", padding: "12px 14px" }}>
             <CrossTab features={collisions} globalTypes={globalTypes} />
           </div>
         </div>
@@ -531,10 +551,10 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         <LocationSummaryTable rows={tables.midblocks} firstHeader="Mid-Block Location"
           title="Summary of Mid-Block Collisions and Injury Causing Collisions" />
 
-        <div style={{ borderTop: "1px solid #1e2535", marginBottom: 32 }} />
+        <div style={{ borderTop: "1px solid var(--r-border)", marginBottom: 32 }} />
 
         {/* ── Section 2: Per-location cross-tabs ── */}
-        <h2 className="section-heading" style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 24, marginTop: 0 }}>
+        <h2 className="section-heading" style={{ fontSize: 13, fontWeight: 700, color: "var(--r-muted)", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 24, marginTop: 0 }}>
           Location Breakdown
         </h2>
         {locations.map((loc, i) => (

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { makeFeature, makeDataset } from "./helpers/dataset.js";
+import { makeFeature, makeDataset, mulberry32 } from "./helpers/dataset.js";
+import { buildCrossTab } from "../src/crossTab.js";
 import { getAllLocations } from "../src/utils.js";
-import { isMidblock, locationSummary, summaryTables, mostFrequentLabel, displayName, dataPeriodLabel } from "../src/reportTables.js";
+import { isMidblock, locationSummary, summaryTables, mostFrequentLabel, displayName, dataPeriodLabel, PED_CYC_NOTE } from "../src/reportTables.js";
 
 const mk = (id, extra) => makeFeature(id, 45.4, -75.7, { Geo_ID: "0000001", Location: "A ST @ B ST (0000001)", ...extra });
 
@@ -77,5 +78,41 @@ describe("data period label", () => {
   });
   it("a real year filter is still reported as filtered", () => {
     expect(dataPeriodLabel(yr(2017, 2019, 2022))).toBe("2017–2022 (filtered: 2017, 2019, 2022)");
+  });
+});
+
+describe("pedestrian and cyclist columns do not add to the total", () => {
+  const withInvolvement = (id, ped, cyc, extra = {}) =>
+    mk(id, { Geo_ID: "0000001", Location: "A ST @ B ST (0000001)", num_of_pedestrians: ped, num_of_bicycles: cyc, ...extra });
+
+  it("total is the number of collisions; a collision with both is counted once in the total and once in each column", () => {
+    const f = [withInvolvement(1, 1, 0), withInvolvement(2, 0, 1), withInvolvement(3, 2, 1), withInvolvement(4, 0, 0), withInvolvement(5, 0, 0)];
+    const r = locationSummary(getAllLocations(f)[0]);
+    expect(r.total).toBe(5);              // not 5 + 2 + 2
+    expect(r.ped).toBe(2);
+    expect(r.cyc).toBe(2);
+    expect(r.ped + r.cyc).toBeLessThanOrEqual(r.total + 1);
+  });
+  it("two people on foot in one collision is still one collision", () => {
+    const r = locationSummary(getAllLocations([withInvolvement(1, 3, 0)])[0]);
+    expect(r).toMatchObject({ total: 1, ped: 1, cyc: 0 });
+  });
+  it("removing every pedestrian and cyclist count leaves every total unchanged", () => {
+    const rnd = mulberry32(11);
+    const data = Array.from({ length: 150 }, (_, i) => withInvolvement(i + 1, rnd() < 0.2 ? 1 : 0, rnd() < 0.15 ? 1 : 0,
+      i % 3 === 0 ? { Geo_ID: "__3Z0001", Location: "A ST btwn B ST & C ST (__3Z0001)" } : {}));
+    const stripped = data.map(f => ({ ...f, properties: { ...f.properties, num_of_pedestrians: 0, num_of_bicycles: 0 } }));
+    const totals = (fs) => { const t = summaryTables(getAllLocations(fs)); return [...t.intersections, ...t.midblocks].map(r => [r.key, r.total]); };
+    expect(totals(data)).toEqual(totals(stripped));
+    summaryTables(getAllLocations(data)).intersections.forEach(r => { expect(r.ped).toBeLessThanOrEqual(r.total); expect(r.cyc).toBeLessThanOrEqual(r.total); });
+  });
+  it("in the per-location tables the row totals are the type columns added up, with pedestrians and cyclists left out", () => {
+    const f = [withInvolvement(1, 1, 0, { Initial_Impact_Type: "02 - Angle" }), withInvolvement(2, 1, 1, { Initial_Impact_Type: "03 - Rear end" }), withInvolvement(3, 0, 0, { Initial_Impact_Type: "03 - Rear end" })];
+    const ct = buildCrossTab(f);
+    ct.rows.forEach(r => expect(r.total).toBe(Object.values(r.counts).reduce((a, b) => a + b, 0)));
+    expect(ct.totals.total).toBe(3);
+    expect(ct.totals.ped).toBe(2);
+    expect(ct.totals.cyc).toBe(1);
+    expect(Object.values(ct.totals.counts).reduce((a, b) => a + b, 0)).toBe(3);
   });
 });
