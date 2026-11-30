@@ -1,0 +1,228 @@
+// A static map of the selection for the PDF report: Esri light-gray basemap tiles with the selection area and
+// the collisions drawn on top. It is drawn here (not copied from the live map) so it looks the same whatever
+// the screen size or zoom, and the pieces that are pure maths are tested without a browser.
+import { bandShapes, segmentBboxes, clampWidth } from "./corridor.js";
+import { SEVERITY_COLORS, severityLabel, getLatLng, OTTAWA_CENTER } from "./utils.js";
+import { featureKey } from "./utils.js";
+
+export const TILE = 256, MAX_TILE_Z = 16, MAX_VIEW_Z = 17;
+const R = 6371000;
+const rad = (d) => (d * Math.PI) / 180;
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
+export const BASE_URL = (z, x, y) => `${ESRI}/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`;
+export const LABEL_URL = (z, x, y) => `${ESRI}/World_Light_Gray_Reference/MapServer/tile/${z}/${y}/${x}`;
+
+// Web Mercator: lat/lng -> pixel in the whole-world image at integer zoom z (256 px tiles)
+export function worldPx(lat, lng, z) {
+  const size = TILE * 2 ** z;
+  const s = Math.sin(rad(Math.max(-85.0511, Math.min(85.0511, lat))));
+  return [((lng + 180) / 360) * size, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size];
+}
+
+export const metersPerPixel = (lat, z) => (2 * Math.PI * 6378137 * Math.cos(rad(lat))) / (TILE * 2 ** z);
+
+// Lat/lng box that the map must show: the drawn selection area, or failing that the records themselves
+export function boundaryBounds(boundary, features = []) {
+  const box = (minLat, maxLat, minLng, maxLng) => ({ minLat, maxLat, minLng, maxLng });
+  if (boundary?.type === "radius") {
+    const dLat = (boundary.radiusKm * 1000) / (R * rad(1));
+    const dLng = dLat / Math.cos(rad(boundary.lat));
+    return box(boundary.lat - dLat, boundary.lat + dLat, boundary.lng - dLng, boundary.lng + dLng);
+  }
+  if (boundary?.type === "polygon" && boundary.vertices.length) {
+    const la = boundary.vertices.map(v => v[0]), ln = boundary.vertices.map(v => v[1]);
+    return box(Math.min(...la), Math.max(...la), Math.min(...ln), Math.max(...ln));
+  }
+  if (boundary?.type === "corridor" && boundary.corridors.length) {
+    const boxes = boundary.corridors.flatMap(v => segmentBboxes(v, clampWidth(boundary.widthM) / 2));
+    if (boxes.length) return box(
+      Math.min(...boxes.map(b => b.minLat)), Math.max(...boxes.map(b => b.maxLat)),
+      Math.min(...boxes.map(b => b.minLng)), Math.max(...boxes.map(b => b.maxLng)));
+  }
+  const pts = features.map(getLatLng).filter(Boolean);
+  if (pts.length) return box(Math.min(...pts.map(p => p.lat)), Math.max(...pts.map(p => p.lat)),
+    Math.min(...pts.map(p => p.lng)), Math.max(...pts.map(p => p.lng)));
+  const d = 0.004;
+  return box(OTTAWA_CENTER.lat - d, OTTAWA_CENTER.lat + d, OTTAWA_CENTER.lng - d, OTTAWA_CENTER.lng + d);
+}
+
+// Pick the height (follows the shape of the area, within limits) and the largest zoom at which the whole box fits.
+// Returns the pixel position of the map's top-left corner in the world image, so lat/lng can be projected.
+export function chooseView(bounds, width, { pad = 28, maxZoom = MAX_VIEW_Z, minAspect = 0.4, maxAspect = 0.55 } = {}) {
+  const refZ = 10;
+  const [x1, y1] = worldPx(bounds.maxLat, bounds.minLng, refZ);
+  const [x2, y2] = worldPx(bounds.minLat, bounds.maxLng, refZ);
+  const aspect = Math.abs(x2 - x1) > 0 ? Math.abs(y2 - y1) / Math.abs(x2 - x1) : 0.5;
+  const height = Math.round(width * Math.min(maxAspect, Math.max(minAspect, aspect)));
+  let zoom = 1;
+  for (let z = maxZoom; z >= 1; z--) {
+    const [a, b] = worldPx(bounds.maxLat, bounds.minLng, z), [c, d] = worldPx(bounds.minLat, bounds.maxLng, z);
+    if (Math.abs(c - a) <= width - 2 * pad && Math.abs(d - b) <= height - 2 * pad) { zoom = z; break; }
+  }
+  const [ax, ay] = worldPx(bounds.maxLat, bounds.minLng, zoom), [bx, by] = worldPx(bounds.minLat, bounds.maxLng, zoom);
+  return { zoom, width, height, centerLat: (bounds.minLat + bounds.maxLat) / 2, originX: (ax + bx) / 2 - width / 2, originY: (ay + by) / 2 - height / 2 };
+}
+
+export const project = (lat, lng, view) => {
+  const [x, y] = worldPx(lat, lng, view.zoom);
+  return [x - view.originX, y - view.originY];
+};
+
+// Tiles needed to cover the view. Tiles exist to zoom 16; beyond that they are enlarged.
+export function tilesFor(view) {
+  const tz = Math.min(view.zoom, MAX_TILE_Z), scale = 2 ** (view.zoom - tz), size = TILE * scale, n = 2 ** tz;
+  const out = [];
+  for (let ty = Math.floor(view.originY / size); ty <= Math.floor((view.originY + view.height - 1) / size); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = Math.floor(view.originX / size); tx <= Math.floor((view.originX + view.width - 1) / size); tx++) {
+      out.push({ z: tz, x: ((tx % n) + n) % n, y: ty, dx: tx * size - view.originX, dy: ty * size - view.originY, size });
+    }
+  }
+  return out;
+}
+
+const NICE = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000];
+export function niceScale(mpp, maxPx = 120) {
+  let best = NICE[0];
+  for (const m of NICE) if (m / mpp <= maxPx) best = m;
+  return { metres: best, px: best / mpp, label: best >= 1000 ? `${best / 1000} km` : `${best} m` };
+}
+
+const SEV_KEYS = ["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable", "Unknown"];
+
+function defaultDeps() {
+  return {
+    createCanvas: (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; },
+    loadImage: (url) => new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      const t = setTimeout(() => resolve(null), 8000);
+      img.onload = () => { clearTimeout(t); resolve(img); };
+      img.onerror = () => { clearTimeout(t); resolve(null); };
+      img.src = url;
+    }),
+  };
+}
+
+function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr }) {
+  const { width: W, height: H } = view;
+  ctx.fillStyle = "#eceef0";
+  ctx.fillRect(0, 0, W, H);
+
+  tiles.base.forEach(({ img, t }) => { if (img) ctx.drawImage(img, t.dx, t.dy, t.size, t.size); });
+  ctx.globalAlpha = 0.75;
+  tiles.labels.forEach(({ img, t }) => { if (img) ctx.drawImage(img, t.dx, t.dy, t.size, t.size); });
+  ctx.globalAlpha = 1;
+
+  // ── selection area ──
+  const edge = "#b58900", fill = "#f1c40f";
+  if (boundary?.type === "radius") {
+    const [cx, cy] = project(boundary.lat, boundary.lng, view);
+    const r = (boundary.radiusKm * 1000) / metersPerPixel(boundary.lat, view.zoom);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    ctx.globalAlpha = 0.14; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = edge; ctx.stroke(); ctx.setLineDash([]);
+  } else if (boundary?.type === "polygon") {
+    ctx.beginPath();
+    boundary.vertices.forEach(([la, ln], i) => { const [x, y] = project(la, ln, view); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.closePath();
+    ctx.globalAlpha = 0.14; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = edge; ctx.stroke(); ctx.setLineDash([]);
+  } else if (boundary?.type === "corridor") {
+    // Each band shape is painted solid on its own layer, then the layer is laid on the map once, so
+    // overlapping parts (bends, crossing lines) don't get darker.
+    const layer = deps.createCanvas(Math.round(W * dpr), Math.round(H * dpr));
+    const lc = layer.getContext("2d");
+    lc.scale(dpr, dpr);
+    lc.fillStyle = fill;
+    const half = clampWidth(boundary.widthM) / 2;
+    boundary.corridors.forEach(v => {
+      const { rects, circles } = bandShapes(v, half);
+      rects.forEach(rc => { lc.beginPath(); rc.forEach(([la, ln], i) => { const [x, y] = project(la, ln, view); i ? lc.lineTo(x, y) : lc.moveTo(x, y); }); lc.closePath(); lc.fill(); });
+      circles.forEach(([la, ln]) => { const [x, y] = project(la, ln, view); lc.beginPath(); lc.arc(x, y, half / metersPerPixel(la, view.zoom), 0, 2 * Math.PI); lc.fill(); });
+    });
+    ctx.globalAlpha = 0.3; ctx.drawImage(layer, 0, 0, W, H); ctx.globalAlpha = 1;
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 1.3; ctx.strokeStyle = edge;
+    boundary.corridors.forEach(v => {
+      ctx.beginPath();
+      v.forEach(([la, ln], i) => { const [x, y] = project(la, ln, view); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  }
+
+  // ── collisions (fatal last so they sit on top) ──
+  const present = new Set();
+  const dots = features.map(f => {
+    const pos = getLatLng(f);
+    if (!pos) return null;
+    const sev = severityLabel((f.properties || {}).Classification_Of_Accident);
+    present.add(sev);
+    const [x, y] = project(pos.lat, pos.lng, view);
+    return { x, y, sev, out: outOfAreaKeys?.has(featureKey(f)) };
+  }).filter(Boolean).sort((a, b) => (a.sev === "Fatal") - (b.sev === "Fatal"));
+  dots.forEach(d => {
+    if (d.x < -8 || d.y < -8 || d.x > W + 8 || d.y > H + 8) return;
+    const r = d.sev === "Fatal" ? 5 : 3.2;
+    ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 2 * Math.PI);
+    ctx.fillStyle = SEVERITY_COLORS[d.sev] || "#95a5a6"; ctx.fill();
+    ctx.lineWidth = 0.9; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+    if (d.out) { ctx.beginPath(); ctx.arc(d.x, d.y, r + 2.5, 0, 2 * Math.PI); ctx.setLineDash([2, 2]); ctx.lineWidth = 1; ctx.strokeStyle = edge; ctx.stroke(); ctx.setLineDash([]); }
+  });
+
+  // ── legend (only the severities that appear) ──
+  const items = SEV_KEYS.filter(k => present.has(k));
+  if (items.length) {
+    ctx.font = "9px Arial, sans-serif";
+    const w = 6 + Math.max(...items.map(k => ctx.measureText(k).width)) + 22, h = 8 + items.length * 12;
+    const lx = 8, ly = H - h - 8;
+    ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.fillRect(lx, ly, w, h);
+    ctx.lineWidth = 0.5; ctx.strokeStyle = "#bbbbbb"; ctx.strokeRect(lx, ly, w, h);
+    items.forEach((k, i) => {
+      const y = ly + 10 + i * 12;
+      ctx.beginPath(); ctx.arc(lx + 10, y - 3, 3.2, 0, 2 * Math.PI); ctx.fillStyle = SEVERITY_COLORS[k] || "#95a5a6"; ctx.fill();
+      ctx.fillStyle = "#222222"; ctx.textAlign = "left"; ctx.fillText(k, lx + 18, y);
+    });
+  }
+
+  // ── north arrow, scale bar, attribution ──
+  ctx.fillStyle = "#333333";
+  ctx.beginPath(); ctx.moveTo(W - 20, 10); ctx.lineTo(W - 15, 28); ctx.lineTo(W - 20, 24); ctx.lineTo(W - 25, 28); ctx.closePath(); ctx.fill();
+  ctx.font = "bold 9px Arial, sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", W - 20, 40);
+  const sc = niceScale(metersPerPixel(view.centerLat ?? OTTAWA_CENTER.lat, view.zoom));
+  ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(W - sc.px - 16, H - 38, sc.px + 10, 24);
+  ctx.fillStyle = "#333333"; ctx.fillRect(W - sc.px - 11, H - 24, sc.px, 3);
+  ctx.font = "9px Arial, sans-serif"; ctx.textAlign = "left"; ctx.fillText(sc.label, W - sc.px - 11, H - 28);
+  ctx.font = "7px Arial, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = "rgba(255,255,255,0.85)";
+  const att = "© Esri, HERE, Garmin, OpenStreetMap contributors";
+  ctx.fillRect(W - ctx.measureText(att).width - 8, H - 11, ctx.measureText(att).width + 8, 11);
+  ctx.fillStyle = "#555555"; ctx.fillText(att, W - 4, H - 3);
+
+  ctx.lineWidth = 1; ctx.strokeStyle = "#999999"; ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+}
+
+// Draws the map and returns a PNG data URL. If the basemap tiles can't be fetched (offline, blocked, or the
+// browser refuses to export an image that used them) the map is drawn again without them, so the report still
+// shows where the collisions are.
+export async function renderStaticMap({ features, boundary, outOfAreaKeys, width = 520, dpr = 2, deps = defaultDeps() }) {
+  const view = chooseView(boundaryBounds(boundary, features), width);
+  const list = tilesFor(view);
+  const load = async (urlFn) => Promise.all(list.map(async t => ({ t, img: await deps.loadImage(urlFn(t.z, t.x, t.y)) })));
+  const [base, labels] = await Promise.all([load(BASE_URL), load(LABEL_URL)]);
+  const loaded = base.filter(b => b.img).length;
+
+  const paint = (tiles) => {
+    const canvas = deps.createCanvas(Math.round(view.width * dpr), Math.round(view.height * dpr));
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr });
+    return canvas;
+  };
+
+  let tilesUsed = loaded > 0;
+  let canvas = paint(tilesUsed ? { base, labels } : { base: [], labels: [] });
+  let dataUrl;
+  try { dataUrl = canvas.toDataURL("image/png"); }
+  catch { tilesUsed = false; canvas = paint({ base: [], labels: [] }); dataUrl = canvas.toDataURL("image/png"); }
+  return { dataUrl, width: view.width, height: view.height, zoom: view.zoom, tilesUsed, tilesTotal: list.length, tilesLoaded: loaded };
+}

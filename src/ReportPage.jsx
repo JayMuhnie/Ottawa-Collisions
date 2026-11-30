@@ -1,7 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { severityLabel, collisionTypeLabel, extractYear, involvementFlags, getAllLocations, namedLocationCount } from "./utils";
 import { summaryTables, mostFrequentLabel, dataPeriodLabel } from "./reportTables";
 import { SEV_ORDER, getTypes, buildCrossTab } from "./crossTab";
+import { renderStaticMap } from "./staticMap";
+import { outOfAreaKeys as computeOutOfArea } from "./selection";
 
 // ── Constants ───────────────────────────────────────────────────────
 const SEV_COLORS  = { "Fatal": "#e74c3c", "Non-fatal Injury": "#e67e22", "Property Damage Only": "#5dade2", "Non-Reportable": "#8e44ad", "Unknown": "#7f8c8d" };
@@ -303,6 +305,24 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   const totalCyc    = collisions.filter(f => involvementFlags(f.properties || {}).cyc).length;
   const generated   = new Date().toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
 
+  // ── Optional map of the selection (drawn here, so it prints the same on any screen) ──
+  const [mapOn, setMapOn] = useState(() => {
+    try { return localStorage.getItem("ottawa-collisions-report-map") !== "off"; } catch { return true; }
+  });
+  const [map, setMap] = useState({ state: "idle", image: null });   // idle | loading | ready
+  useEffect(() => {
+    try { localStorage.setItem("ottawa-collisions-report-map", mapOn ? "on" : "off"); } catch { /* ignore */ }
+  }, [mapOn]);
+  useEffect(() => {
+    if (!mapOn) { setMap({ state: "idle", image: null }); return; }
+    let live = true;
+    setMap(m => ({ ...m, state: "loading" }));
+    renderStaticMap({ features: collisions, boundary, outOfAreaKeys: computeOutOfArea(collisions, boundary) })
+      .then(image => { if (live) setMap({ state: "ready", image }); })
+      .catch(() => { if (live) setMap({ state: "idle", image: null }); });
+    return () => { live = false; };
+  }, [mapOn, collisions, boundary]);
+
   return (
     <div style={{
       minHeight: "100vh",
@@ -369,6 +389,8 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           /* keep each section heading with the start of its table */
           .summary-block h2, .section-heading { break-after: avoid; page-break-after: avoid; }
           .report-title { border-top-color: #0078C8 !important; }
+          .map-block, .keep-together { break-inside: avoid; page-break-inside: avoid; }
+          img.report-map { width: 100% !important; border: 1px solid #999999 !important; }
           .summary-card { break-before: avoid; page-break-before: avoid; }
           /* Same width for every table: no card border/padding around the summary tables */
           .summary-card { border: none !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
@@ -400,11 +422,17 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         <span style={{ fontSize: 11, color: "#7a8fa8" }}>
           {collisions.length} collisions · {locations.length} locations
         </span>
-        <button onClick={() => window.print()} style={{
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#a8b8cc", cursor: "pointer" }}
+          title="Show a map of the selection area at the top of the report">
+          <input type="checkbox" checked={mapOn} onChange={e => setMapOn(e.target.checked)} style={{ accentColor: "#0078C8" }} />
+          Include map
+        </label>
+        <button onClick={() => window.print()} disabled={map.state === "loading"} style={{
           background: "#0078C8", border: "none", borderRadius: 6,
           color: "#fff", padding: "6px 18px", fontSize: 12,
-          fontWeight: 600, cursor: "pointer",
-        }}>{Icon.print} Print / Save PDF</button>
+          fontWeight: 600, cursor: map.state === "loading" ? "default" : "pointer",
+          opacity: map.state === "loading" ? 0.6 : 1,
+        }}>{map.state === "loading" ? "Preparing map…" : <>{Icon.print} Print / Save PDF</>}</button>
       </div>
 
       {/* Page content */}
@@ -451,8 +479,31 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           </div>
         </div>
 
+        {/* ── Map of the selection (optional) ── */}
+        {mapOn && (
+          <div className="map-block" style={{ marginBottom: 36 }}>
+            <h2 className="section-heading" style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
+              Selection Area
+            </h2>
+            {map.image ? (
+              <>
+                <img className="report-map" src={map.image.dataUrl} alt="Map of the selection area with collisions coloured by severity"
+                  style={{ display: "block", width: "100%", height: "auto", border: "1px solid #1e2535" }} />
+                <div style={{ fontSize: 10, color: "#7a8fa8", marginTop: 6 }}>
+                  Collisions are coloured by severity{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
+                  {!map.image.tilesUsed && " The basemap could not be loaded, so only the collisions and selection area are shown."}
+                </div>
+              </>
+            ) : (
+              <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed #2a3350", color: "#7a8fa8", fontSize: 12 }}>
+                Preparing map…
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ── Section 1: All locations combined cross-tab ── */}
-        <div style={{ marginBottom: 36 }}>
+        <div className="keep-together" style={{ marginBottom: 36 }}>
           <h2 style={{ fontSize: 13, fontWeight: 700, color: "#a8b8cc", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 12, marginTop: 0 }}>
             All Locations — Summary
           </h2>

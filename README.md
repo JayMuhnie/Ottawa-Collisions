@@ -93,3 +93,6 @@ Choose **~ Corridor**, click along a street, and double-click to finish the line
 - Line ends are cut square where you stop; bends are rounded.
 - **Include the whole intersection** (on by default) also pulls in every record that shares a location ID with a selected one, flagged as outside the area, the same as for circles and polygons.
 - Corridors work with the share link, the settings file, the last-session restore, and the Excel summary. The geometry is in `src/corridor.js` and is tested against an independent great-circle calculation (`tests/corridor.test.js`).
+
+## Map in the PDF report
+The report has an **Include map** checkbox in its toolbar (remembered between visits). The map is drawn by `src/staticMap.js`: Esri light-gray tiles, the selection area (circle, polygon or corridor bands), the collisions coloured by severity, a legend, north arrow, scale bar and the Esri credit. It is framed to the selection, so it looks the same on any screen. If the basemap tiles cannot be loaded, the map is still drawn (dots and area on a plain background) and the caption says so. Tests: `tests/staticMap.test.js`. It is not in the Excel export.
