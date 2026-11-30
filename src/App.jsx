@@ -3,6 +3,7 @@ import CollisionMap from "./CollisionMap";
 import StatsPanel from "./StatsPanel";
 import FilterBar from "./FilterBar";
 import ShareMenu from "./ShareMenu";
+import ExportExcelButton from "./ExportExcelButton";
 import ReportPage from "./ReportPage";
 import {
   geocodeAddress, getUniqueYears, getUniqueTypes,
@@ -743,20 +744,21 @@ export default function App() {
             }}>Close ✕</button>
           )}
           {filteredCollisions.length > 0 && (
-            <button onClick={() => setShowReport(true)} style={{
-              background: "linear-gradient(135deg, #0078C8, #00B4D8)",
-              border: "none", borderRadius: 7, color: "#fff",
-              padding: "9px 14px", fontSize: 12, fontWeight: 600,
-              cursor: "pointer", marginBottom: 12, flexShrink: 0,
-              letterSpacing: "0.04em", display: "flex", alignItems: "center",
-              justifyContent: "center", gap: 8,
-              boxShadow: "0 2px 12px rgba(0,120,200,0.35)",
-            }}>
-              Print Report
-              <span style={{ opacity: 0.7, fontWeight: 400, fontSize: 11 }}>
-                {filteredCollisions.length} collisions · {namedLocationCount(filteredCollisions)} locations
-              </span>
-            </button>
+            <div style={{ marginBottom: 12, flexShrink: 0 }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={() => setShowReport(true)} style={{
+                  flex: 1, background: "linear-gradient(135deg, #0078C8, #00B4D8)",
+                  border: "none", borderRadius: 7, color: "#fff",
+                  padding: "9px 14px", fontSize: 12, fontWeight: 600,
+                  cursor: "pointer", letterSpacing: "0.04em",
+                  boxShadow: "0 2px 12px rgba(0,120,200,0.35)",
+                }}>Print Report</button>
+                <ExportExcelButton features={filteredCollisions} outOfAreaKeys={outOfAreaSet} boundary={boundary} />
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)", textAlign: "center", marginTop: 6 }}>
+                {filteredCollisions.length.toLocaleString()} collisions · {namedLocationCount(filteredCollisions)} locations
+              </div>
+            </div>
           )}
           <StatsPanel
             collisions={filteredCollisions}

@@ -4,7 +4,6 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie, Cell, Legend,
 } from "recharts";
-import { exportToExcel } from "./excelExport";
 import { SEVERITY_COLORS, CHART_PALETTE, severityLabel, collisionTypeLabel, extractYear, getAllLocations, involvementFlags, environmentCondition } from "./utils";
 import RepeatLocations from "./RepeatLocations";
 
@@ -39,7 +38,6 @@ const TABS = ["Stats", "Locations"];
 
 export default function StatsPanel({ collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, boundary, outOfAreaKeys }) {
   const [tab, setTab] = useState("Stats");
-  const [exportState, setExportState] = useState(""); // "" | "working" | "saved" | "error"
 
   if (loading) {
     return (
@@ -140,7 +138,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Tabs + Export */}
+      {/* Tabs */}
       <div style={{ display: "flex", borderBottom: `1px solid ${border}`, marginBottom: 12, flexShrink: 0, alignItems: "center" }}>
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
@@ -163,36 +161,6 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
             )}
           </button>
         ))}
-        <div style={{ flex: 1 }} />
-        <button
-          disabled={exportState === "working"}
-          onClick={async () => {
-            setExportState("working");
-            try {
-              const result = await exportToExcel({ features: collisions, outOfAreaKeys: outOfAreaKeys || new Set(), boundary });
-              setExportState(result === "cancelled" ? "" : "saved");
-            } catch (err) {
-              console.error(err);
-              setExportState("error");
-            }
-            setTimeout(() => setExportState(""), 2500);
-          }}
-          title="Export an Excel file: a Summary sheet with the report tables, and a Collisions sheet with every row"
-          style={{
-            background: "var(--surface-2)",
-            border: `1px solid ${border}`,
-            borderRadius: 4,
-            padding: "3px 9px",
-            fontSize: 10,
-            cursor: "pointer",
-            fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-            marginBottom: 2,
-            color: exportState === "saved" ? "var(--green)" : exportState === "error" ? "var(--red)" : "var(--text)",
-            opacity: exportState === "working" ? 0.6 : 1,
-          }}
-        >
-          {exportState === "working" ? "Preparing…" : exportState === "saved" ? "Exported" : exportState === "error" ? "Export failed" : "Export Excel"}
-        </button>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", paddingRight: 2 }}>
