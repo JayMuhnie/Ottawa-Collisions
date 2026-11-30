@@ -1,0 +1,23 @@
+/* Colour theme. Components use these variables; the toggle in the header sets data-theme on <html>. */
+:root, :root[data-theme="dark"] {
+  --bg: #0d0d1a;  --bg-panel: #111124;  --bg-bar: #0e0e20;
+  --bg-overlay: rgba(13,13,26,0.92);  --bg-tooltip: #0d1b2e;  --bg-popup: #1a1a2e;
+  --text: #c8d4e0;  --text-strong: #dce4f0;  --text-dim: #9aa8b8;
+  --surface-1: rgba(255,255,255,0.04);  --surface-2: rgba(255,255,255,0.06);
+  --border: rgba(255,255,255,0.08);  --border-strong: rgba(255,255,255,0.14);
+  --accent: #00b4d8;  --on-accent: #000;
+  --yellow: #f1c40f;  --green: #2ecc71;  --red: #e74c3c;  --orange: #e67e22;
+  --shadow: rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f1f4f9;  --bg-panel: #ffffff;  --bg-bar: #f7f9fc;
+  --bg-overlay: rgba(255,255,255,0.95);  --bg-tooltip: #ffffff;  --bg-popup: #ffffff;
+  --text: #2b3a4d;  --text-strong: #111a2b;  --text-dim: #5b6b80;
+  --surface-1: rgba(15,30,60,0.035);  --surface-2: rgba(15,30,60,0.07);
+  --border: rgba(15,30,60,0.13);  --border-strong: rgba(15,30,60,0.22);
+  --accent: #0077b6;  --on-accent: #ffffff;
+  --yellow: #946200;  --green: #1b8a49;  --red: #c0392b;  --orange: #b85c00;
+  --shadow: rgba(20,30,60,0.18);
+  color-scheme: light;
+}

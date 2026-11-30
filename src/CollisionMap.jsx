@@ -6,7 +6,7 @@ export default function CollisionMap({
   collisions, onMapClick, searchMarker, radiusKm,
   showHeatmap, highlightGeoId,
   drawMode, onPolygonComplete, polygon, onPolygonChange, fitRequest,
-  outOfAreaIds, highlightIds,
+  outOfAreaIds, highlightIds, theme = "dark",
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -40,40 +40,6 @@ export default function CollisionMap({
       zoom: 13,
       doubleClickZoom: false,
     });
-    // Basemap: Esri "World Dark Gray" (keyless, muted so the collision dots stand out) plus its
-    // street-name labels layer. If VITE_CARTO_KEY is set at build time, CARTO Dark Matter is used instead.
-    // If the Esri tiles fail to load (service down / blocked), we fall back to OpenStreetMap restyled dark.
-    const cartoKey = import.meta.env.VITE_CARTO_KEY;
-    const addOsmFallback = () => {
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap contributors", maxZoom: 19, className: "osm-dark-tiles",
-      }).addTo(map);
-    };
-    if (cartoKey) {
-      L.tileLayer(
-        `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`,
-        { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: 19 }
-      ).addTo(map);
-    } else {
-      const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
-      const attribution = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community";
-      const esriBase = L.tileLayer(`${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
-        { attribution, maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
-      const esriLabels = L.tileLayer(`${ESRI}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
-        { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
-      let loaded = 0, failed = 0, switched = false;
-      esriBase.on("tileload", () => { loaded++; });
-      esriBase.on("tileerror", () => {
-        failed++;
-        if (!switched && loaded === 0 && failed >= 4) {   // nothing has ever loaded: use the fallback
-          switched = true;
-          map.removeLayer(esriBase);
-          map.removeLayer(esriLabels);
-          addOsmFallback();
-        }
-      });
-    }
-
     layerGroupRef.current = L.layerGroup().addTo(map);
     searchLayerRef.current = L.layerGroup().addTo(map);
     highlightLayerRef.current = L.layerGroup().addTo(map);
@@ -130,6 +96,51 @@ export default function CollisionMap({
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };
   }, []); // eslint-disable-line
+
+  // ── Basemap (follows the colour theme) ─────────────────────────────
+  // Esri "World Dark/Light Gray" (keyless, muted so the collision dots stand out) plus its street-name
+  // labels, dimmed so they don't compete with the dots. If VITE_CARTO_KEY is set at build time, CARTO is
+  // used instead. If the Esri tiles never load (service down / blocked) we fall back to OpenStreetMap
+  // (restyled dark in the dark theme).
+  const basemapRef = useRef([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    basemapRef.current.forEach(l => map.removeLayer(l));
+    basemapRef.current = [];
+    const dark = theme !== "light";
+    const add = (layer) => { layer.addTo(map); layer.bringToBack?.(); basemapRef.current.push(layer); return layer; };
+    const addOsmFallback = () => add(L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© OpenStreetMap contributors", maxZoom: 19, className: dark ? "osm-dark-tiles" : "",
+    }));
+    const cartoKey = import.meta.env.VITE_CARTO_KEY;
+    if (cartoKey) {
+      add(L.tileLayer(
+        `https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`,
+        { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: 19 }
+      ));
+      return;
+    }
+    const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
+    const kind = dark ? "World_Dark_Gray" : "World_Light_Gray";
+    const attribution = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community";
+    const esriBase = add(L.tileLayer(`${ESRI}/${kind}_Base/MapServer/tile/{z}/{y}/{x}`,
+      { attribution, maxZoom: 19, maxNativeZoom: 16 }));
+    const esriLabels = add(L.tileLayer(`${ESRI}/${kind}_Reference/MapServer/tile/{z}/{y}/{x}`,
+      { maxZoom: 19, maxNativeZoom: 16, opacity: dark ? 0.5 : 0.65 }));
+    let loaded = 0, failed = 0, switched = false;
+    esriBase.on("tileload", () => { loaded++; });
+    esriBase.on("tileerror", () => {
+      failed++;
+      if (!switched && loaded === 0 && failed >= 4) {   // nothing has ever loaded: use the fallback
+        switched = true;
+        map.removeLayer(esriBase);
+        map.removeLayer(esriLabels);
+        basemapRef.current = [];
+        addOsmFallback();
+      }
+    });
+  }, [theme]);
 
   // ── Cursor + reset sketch when draw mode changes ──────────────────
   useEffect(() => {
@@ -318,9 +329,10 @@ export default function CollisionMap({
           marker = L.circleMarker([pos.lat, pos.lng], {
             radius: isFatal ? 7 : 4,
             fillColor: color,
-            color: isOutOfArea ? "#f1c40f" : (isFatal ? "#fff" : color),
-            weight: isOutOfArea ? 1.5 : (isFatal ? 1.5 : 0.8),
-            opacity: isOutOfArea ? 0.7 : 0.9,
+            // thin white outline so overlapping dots stay distinguishable
+            color: isOutOfArea ? "#f1c40f" : "#fff",
+            weight: isOutOfArea ? 1.5 : (isFatal ? 1.8 : 1),
+            opacity: isOutOfArea ? 0.7 : (isFatal ? 1 : 0.85),
             fillOpacity: isOutOfArea ? 0.3 : 0.75,
             dashArray: isOutOfArea ? "3 3" : null,
           });

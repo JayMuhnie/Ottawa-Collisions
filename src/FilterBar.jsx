@@ -1,40 +1,91 @@
-const accent = "#00b4d8";
-const border = "rgba(255,255,255,0.08)";
+import { useEffect, useRef, useState } from "react";
 
-function MultiSelect({ options, selected, onChange }) {
+const border = "var(--border)";
+const FONT = "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif";
+
+// A selected chip is solid-filled and carries a ✕, so the active state is obvious at a glance.
+function Chip({ active, onClick, children, color = "var(--accent)", title }) {
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-      {options.map(opt => {
-        const active = selected.includes(opt);
-        return (
-          <button key={opt} onClick={() => onChange(active ? selected.filter(s => s !== opt) : [...selected, opt])} style={{
-            background: active ? accent : "rgba(255,255,255,0.06)",
-            border: `1px solid ${active ? accent : border}`,
-            borderRadius: 4,
-            color: active ? "#000" : "#c8d4e0",
-            padding: "3px 8px", fontSize: 11, cursor: "pointer",
-            fontWeight: active ? 700 : 400, transition: "all 0.15s",
-            fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-          }}>{opt}</button>
-        );
-      })}
+    <button onClick={onClick} title={title} aria-pressed={active} style={{
+      background: active ? color : "var(--surface-2)",
+      border: `1px solid ${active ? color : border}`,
+      borderRadius: 4, color: active ? "var(--on-accent)" : "var(--text)",
+      padding: "3px 8px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap",
+      fontWeight: active ? 700 : 400, fontFamily: FONT, transition: "all 0.15s",
+      display: "inline-flex", alignItems: "center", gap: 5,
+    }}>
+      {children}
+      {active && <span aria-hidden="true" style={{ fontSize: 9, opacity: 0.75 }}>✕</span>}
+    </button>
+  );
+}
+
+// A dropdown with checkboxes, for the long lists (years, collision types).
+function Dropdown({ label, options, selected, onChange, width = 210 }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+
+  const active = selected.length > 0;
+  const summary = !active ? "All"
+    : selected.length <= 2 ? selected.join(", ")
+    : `${selected.length} selected`;
+  const toggle = (opt) => onChange(selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt]);
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} style={{
+        background: active ? "var(--accent)" : "var(--surface-2)",
+        border: `1px solid ${active ? "var(--accent)" : border}`,
+        borderRadius: 4, color: active ? "var(--on-accent)" : "var(--text)",
+        padding: "3px 8px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap",
+        fontWeight: active ? 700 : 400, fontFamily: FONT,
+        display: "inline-flex", alignItems: "center", gap: 6,
+      }}>
+        <span>{summary}</span>
+        {active && (
+          <span role="button" aria-label={`Clear ${label}`} title={`Clear ${label}`}
+            onClick={(e) => { e.stopPropagation(); onChange([]); }}
+            style={{ fontSize: 9, opacity: 0.8 }}>✕</span>
+        )}
+        <span aria-hidden="true" style={{ fontSize: 8, opacity: 0.7 }}>▾</span>
+      </button>
+      {open && (
+        <div role="listbox" aria-multiselectable="true" style={{
+          position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 3000, width,
+          background: "var(--bg-panel)", border: `1px solid var(--border-strong)`, borderRadius: 8,
+          boxShadow: "0 10px 28px var(--shadow)", padding: 6,
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 6px 6px", fontSize: 10 }}>
+            <button onClick={() => onChange([...options])} style={linkBtn}>Select all</button>
+            <button onClick={() => onChange([])} style={linkBtn}>Clear</button>
+          </div>
+          <div style={{ maxHeight: 280, overflowY: "auto" }}>
+            {options.map(opt => (
+              <label key={opt} style={{
+                display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", borderRadius: 4,
+                fontSize: 12, color: "var(--text-strong)", cursor: "pointer",
+                background: selected.includes(opt) ? "var(--surface-2)" : "transparent",
+              }}>
+                <input type="checkbox" checked={selected.includes(opt)} onChange={() => toggle(opt)}
+                  style={{ accentColor: "var(--accent)" }} />
+                {opt}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
-function ToggleButton({ active, onClick, children, color }) {
-  const bg = active ? (color || accent) : "rgba(255,255,255,0.06)";
-  const bc = active ? (color || accent) : border;
-  return (
-    <button onClick={onClick} style={{
-      background: bg, border: `1px solid ${bc}`, borderRadius: 4,
-      color: active ? "#000" : "#c8d4e0",
-      padding: "4px 10px", fontSize: 11, cursor: "pointer",
-      fontWeight: active ? 700 : 400, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-      whiteSpace: "nowrap", transition: "all 0.15s",
-    }}>{children}</button>
-  );
-}
+const linkBtn = { background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: 10, fontFamily: FONT, padding: 0 };
 
 export default function FilterBar({
   allYears, allTypes,
@@ -43,84 +94,70 @@ export default function FilterBar({
   filteredCount, totalCount,
 }) {
   const S = {
-    group: { display: "flex", alignItems: "flex-start", gap: 8, flexWrap: "wrap" },
-    label: { fontSize: 10, letterSpacing: "0.1em", color: "#9aa8b8", textTransform: "uppercase", whiteSpace: "nowrap", paddingTop: 4, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" },
+    group: { display: "flex", alignItems: "center", gap: 8 },
+    label: { fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", textTransform: "uppercase", whiteSpace: "nowrap", fontFamily: FONT },
     divider: { width: 1, background: border, alignSelf: "stretch", margin: "0 4px" },
   };
-
+  const set = (patch) => onFiltersChange({ ...filters, ...patch });
+  const toggleIn = (key, v) => set({ [key]: filters[key].includes(v) ? filters[key].filter(x => x !== v) : [...filters[key], v] });
   const hasFilters = filters.years.length > 0 || filters.types.length > 0 || filters.severity.length > 0 || filters.involvement.length > 0;
 
   return (
     <div style={{
-      background: "#0e0e20", borderBottom: `1px solid ${border}`,
-      padding: "8px 18px", display: "flex", alignItems: "center",
-      gap: 16, flexWrap: "wrap", flexShrink: 0,
+      background: "var(--bg-bar)", borderBottom: `1px solid ${border}`,
+      padding: "7px 18px", display: "flex", alignItems: "center",
+      gap: 14, flexWrap: "wrap", flexShrink: 0,
     }}>
-      {/* Year */}
       <div style={S.group}>
         <span style={S.label}>Year</span>
-        <MultiSelect options={allYears} selected={filters.years} onChange={v => onFiltersChange({ ...filters, years: v })} />
+        <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={150} />
       </div>
 
       <div style={S.divider} />
 
-      {/* Severity */}
       <div style={S.group}>
         <span style={S.label}>Severity</span>
-        <MultiSelect options={["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable"]} selected={filters.severity} onChange={v => onFiltersChange({ ...filters, severity: v })} />
-      </div>
-
-      <div style={S.divider} />
-
-      {/* Type */}
-      <div style={S.group}>
-        <span style={S.label}>Type</span>
-        <MultiSelect options={allTypes} selected={filters.types} onChange={v => onFiltersChange({ ...filters, types: v })} />
-      </div>
-
-      <div style={S.divider} />
-
-      {/* Involvement */}
-      <div style={S.group}>
-        <span style={S.label}>Involves</span>
-        <div style={{ display: "flex", gap: 4 }}>
-          {[["Pedestrian", "pedestrian"], ["Cyclist", "cyclist"]].map(([label, val]) => {
-            const active = filters.involvement.includes(val);
-            return (
-              <button key={val} onClick={() => {
-                const next = active ? filters.involvement.filter(v => v !== val) : [...filters.involvement, val];
-                onFiltersChange({ ...filters, involvement: next });
-              }} style={{
-                background: active ? "#2ecc71" : "rgba(255,255,255,0.06)",
-                border: `1px solid ${active ? "#2ecc71" : border}`,
-                borderRadius: 4, color: active ? "#fff" : "#c8d4e0",
-                padding: "3px 8px", fontSize: 11, cursor: "pointer",
-                fontWeight: active ? 700 : 400, transition: "all 0.15s",
-                fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-              }}>{label}</button>
-            );
-          })}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable"].map(opt => (
+            <Chip key={opt} active={filters.severity.includes(opt)} onClick={() => toggleIn("severity", opt)}>{opt}</Chip>
+          ))}
         </div>
       </div>
 
       <div style={S.divider} />
 
-      {/* Heatmap */}
-      <ToggleButton active={showHeatmap} onClick={onHeatmapToggle} color="#e67e22">Heatmap</ToggleButton>
+      <div style={S.group}>
+        <span style={S.label}>Type</span>
+        <Dropdown label="types" options={allTypes} selected={filters.types} onChange={v => set({ types: v })} width={230} />
+      </div>
 
-      {/* Clear */}
+      <div style={S.divider} />
+
+      <div style={S.group}>
+        <span style={S.label}>Involves</span>
+        <div style={{ display: "flex", gap: 4 }}>
+          {[["Pedestrian", "pedestrian"], ["Cyclist", "cyclist"]].map(([label, val]) => (
+            <Chip key={val} active={filters.involvement.includes(val)} color="var(--green)" onClick={() => toggleIn("involvement", val)}>{label}</Chip>
+          ))}
+        </div>
+      </div>
+
+      <div style={S.divider} />
+
+      <Chip active={showHeatmap} onClick={onHeatmapToggle} title="Show collision density instead of individual dots">Heatmap</Chip>
+
       {hasFilters && (
         <button onClick={() => onFiltersChange({ years: [], types: [], severity: [], involvement: [] })} style={{
           background: "none", border: `1px solid ${border}`, borderRadius: 4,
-          color: "#9aa8b8", padding: "4px 10px", fontSize: 11, cursor: "pointer",
-          fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif", whiteSpace: "nowrap",
-        }}>✕ Clear</button>
+          color: "var(--text-dim)", padding: "3px 10px", fontSize: 11, cursor: "pointer",
+          fontFamily: FONT, whiteSpace: "nowrap",
+        }}>Clear all</button>
       )}
 
       <div style={{ flex: 1 }} />
 
       {hasFilters && (
-        <div style={{ fontSize: 11, color: accent, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif", whiteSpace: "nowrap" }}>
+        <div style={{ fontSize: 11, color: "var(--accent)", fontFamily: FONT, whiteSpace: "nowrap" }}>
           {filteredCount.toLocaleString()} / {totalCount.toLocaleString()} shown
         </div>
       )}

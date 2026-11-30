@@ -79,3 +79,9 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 
 ## Shareable link and last session
 The address bar always holds the current selection, filters and excluded locations (for example `?m=radius&c=45.4215,-75.6972&r=250`). "Copy Link" copies it. The same state is remembered in the browser and offered as "Restore" on the next visit. `functions/_middleware.js` keeps the link intact through the login page.
+
+## Look and layout
+- **Light / dark theme:** the sun/moon button in the header; the choice is remembered. Colours live in `src/theme.css`.
+- **Narrow windows (under 1100 px):** the statistics panel becomes a slide-over opened with the "Stats" button on the map.
+- **Filters:** Year and Type are dropdowns with checkboxes; selected chips are filled and show a ✕.
+- **Print report:** accent rule under the title, and a footer with the data source and "Page X of Y" (page numbers need a recent Chrome or Edge).

@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import CollisionMap from "./CollisionMap";
 import StatsPanel from "./StatsPanel";
 import FilterBar from "./FilterBar";
+import ShareMenu from "./ShareMenu";
 import ReportPage from "./ReportPage";
 import {
   geocodeAddress, getUniqueYears, getUniqueTypes,
@@ -10,9 +11,22 @@ import {
 import { encodeState, decodeState, describeState, emptyFilters } from "./shareState";
 import { selectInRadius, selectInPolygon, visibleCollisions, makeLatestGuard, outOfAreaKeys } from "./selection";
 
+// True while the window is narrower than `px` (the side panel then becomes a slide-over).
+function useNarrowScreen(px) {
+  const q = `(max-width: ${px - 1}px)`;
+  const [narrow, setNarrow] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [q]);
+  return narrow;
+}
+
 const LAST_SESSION_KEY = "ottawa-collisions-last-session";
-const accent = "#00b4d8";
-const border = "rgba(255,255,255,0.08)";
+const accent = "var(--accent)";
+const border = "var(--border)";
 
 const RADIUS_PRESETS = [
   { label: "250m", km: 0.25 },
@@ -28,6 +42,18 @@ export default function App() {
 
   // Radius mode state
   const [searchMarker, setSearchMarker] = useState(null);
+  // ── Look and layout ────────────────────────────────────────────────
+  const [theme, setTheme] = useState(() => {
+    try { const t = localStorage.getItem("ottawa-collisions-theme"); if (t === "light" || t === "dark") return t; } catch { /* ignore */ }
+    return "dark";
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("ottawa-collisions-theme", theme); } catch { /* ignore */ }
+  }, [theme]);
+  const narrow = useNarrowScreen(1100);
+  const [panelOpen, setPanelOpen] = useState(false);   // side panel as a slide-over (narrow windows only)
+  const [legendOpen, setLegendOpen] = useState(() => window.innerWidth >= 1100);
   const [fitRequest, setFitRequest] = useState(null);   // ask the map to frame a polygon that was loaded, not drawn
   const [radiusKm, setRadiusKm] = useState(0.25);
   const [radiusInput, setRadiusInput] = useState("250");
@@ -371,11 +397,11 @@ export default function App() {
   document.getElementById("root").style.height = "";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#0d0d1a" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "var(--bg)" }}>
 
       {/* ── Header ───────────────────────────────────────────────── */}
       <header style={{
-        background: "#111124", borderBottom: `1px solid ${border}`,
+        background: "var(--bg-panel)", borderBottom: `1px solid ${border}`,
         padding: "10px 18px", display: "flex", alignItems: "center",
         gap: 14, flexShrink: 0, flexWrap: "wrap",
       }}>
@@ -395,50 +421,48 @@ export default function App() {
             onKeyDown={e => e.key === "Enter" && handleSearch()}
             placeholder="Search address or intersection…"
             style={{
-              background: "rgba(255,255,255,0.06)", border: `1px solid ${border}`,
-              borderRadius: 6, color: "#dce4f0", padding: "7px 12px",
+              background: "var(--surface-2)", border: `1px solid ${border}`,
+              borderRadius: 6, color: "var(--text-strong)", padding: "7px 12px",
               fontSize: 13, width: 240, outline: "none",
             }}
             onFocus={e => e.target.style.borderColor = accent}
             onBlur={e => e.target.style.borderColor = border}
           />
           <button onClick={handleSearch} disabled={geocoding || loading} style={{
-            background: accent, border: "none", borderRadius: 6, color: "#000",
+            background: accent, border: "none", borderRadius: 6, color: "var(--on-accent)",
             padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
             letterSpacing: "0.06em", opacity: geocoding ? 0.7 : 1,
           }}>{geocoding ? "…" : "SEARCH"}</button>
 
-          {/* Save / Load settings */}
-          <button onClick={saveSettings} title="Save the current boundary, filters and exclusions to a settings file" style={{
-            background: "rgba(255,255,255,0.05)", border: `1px solid ${border}`,
-            borderRadius: 6, color: savedMsg === "saved" ? "#2ecc71" : "#c8d4e0",
-            padding: "6px 12px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap",
-          }}>{savedMsg === "saved" ? "Saved" : "Save Settings"}</button>
-          <button onClick={loadSettings} title="Open a saved settings file to restore boundary, filters and exclusions" style={{
-            background: "rgba(255,255,255,0.05)", border: `1px solid ${border}`,
-            borderRadius: 6, color: savedMsg === "loaded" ? "#2ecc71" : savedMsg === "error" ? "#e74c3c" : "#c8d4e0",
-            padding: "6px 12px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap",
-          }}>{savedMsg === "loaded" ? "Loaded" : savedMsg === "error" ? "✕ Invalid file" : "Load Settings"}</button>
-          <button onClick={copyLink} disabled={!boundary} title="Copy a link to this selection, with its filters and excluded locations" style={{
-            background: "rgba(255,255,255,0.05)", border: `1px solid ${border}`,
-            borderRadius: 6, color: savedMsg === "copied" ? "#2ecc71" : "#c8d4e0",
-            padding: "6px 12px", fontSize: 11, cursor: boundary ? "pointer" : "default", whiteSpace: "nowrap",
-            opacity: boundary ? 1 : 0.4,
-          }}>{savedMsg === "copied" ? "Link copied" : "Copy Link"}</button>
+          <ShareMenu
+            onCopyLink={copyLink} onSave={saveSettings} onLoad={loadSettings}
+            canShare={!!boundary} message={savedMsg}
+          />
+          <button onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
+            title={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
+            aria-label="Toggle light / dark theme" style={{
+              background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6,
+              color: "var(--text)", width: 30, height: 29, cursor: "pointer", display: "inline-flex",
+              alignItems: "center", justifyContent: "center",
+            }}>
+            {theme === "dark"
+              ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+              : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>}
+          </button>
         </div>
 
         {/* Mode toggle */}
-        <div style={{ display: "flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.04)", borderRadius: 6, padding: "3px 4px", border: `1px solid ${border}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 4, background: "var(--surface-1)", borderRadius: 6, padding: "3px 4px", border: `1px solid ${border}` }}>
           <button onClick={switchToRadius} style={{
             background: selectionMode === "radius" ? accent : "none",
-            border: "none", borderRadius: 4, color: selectionMode === "radius" ? "#000" : "#c8d4e0",
+            border: "none", borderRadius: 4, color: selectionMode === "radius" ? "var(--on-accent)" : "var(--text)",
             padding: "4px 10px", fontSize: 11, cursor: "pointer",
             fontWeight: selectionMode === "radius" ? 700 : 400,
           }}>( ) Radius</button>
           <button onClick={selectionMode === "polygon" ? (drawMode ? undefined : clearPolygon) : switchToPolygon} style={{
-            background: selectionMode === "polygon" ? (drawMode ? "#2ecc71" : "#f1c40f") : "none",
+            background: selectionMode === "polygon" ? (drawMode ? "var(--green)" : "var(--accent)") : "none",
             border: "none", borderRadius: 4,
-            color: selectionMode === "polygon" ? "#000" : "#c8d4e0",
+            color: selectionMode === "polygon" ? "var(--on-accent)" : "var(--text)",
             padding: "4px 10px", fontSize: 11, cursor: "pointer",
             fontWeight: selectionMode === "polygon" ? 700 : 400,
           }}>
@@ -449,12 +473,12 @@ export default function App() {
         {/* Radius controls — only in radius mode */}
         {selectionMode === "radius" && (
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "#9aa8b8", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>RADIUS</span>
+            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>RADIUS</span>
             {RADIUS_PRESETS.map(({ label, km }) => (
               <button key={km} onClick={() => applyRadius(km)} style={{
-                background: !isCustomRadius && radiusKm === km ? accent : "rgba(255,255,255,0.06)",
+                background: !isCustomRadius && radiusKm === km ? accent : "var(--surface-2)",
                 border: "none", borderRadius: 4,
-                color: !isCustomRadius && radiusKm === km ? "#000" : "#c8d4e0",
+                color: !isCustomRadius && radiusKm === km ? "var(--on-accent)" : "var(--text)",
                 padding: "5px 8px", fontSize: 11, cursor: "pointer",
                 fontWeight: !isCustomRadius && radiusKm === km ? 700 : 400,
               }}>{label}</button>
@@ -468,16 +492,16 @@ export default function App() {
                 placeholder="e.g. 750"
                 title="Custom radius in metres"
                 style={{
-                  background: "rgba(255,255,255,0.06)",
+                  background: "var(--surface-2)",
                   border: `1px solid ${isCustomRadius ? accent : border}`,
-                  borderRadius: 4, color: "#dce4f0",
+                  borderRadius: 4, color: "var(--text-strong)",
                   padding: "4px 6px", fontSize: 11, width: 58,
                   outline: "none", textAlign: "right",
                   fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
                 }}
                 onFocus={e => e.target.style.borderColor = accent}
               />
-              <span style={{ fontSize: 10, color: "#9aa8b8" }}>m</span>
+              <span style={{ fontSize: 10, color: "var(--text-dim)" }}>m</span>
             </div>
           </div>
         )}
@@ -485,12 +509,12 @@ export default function App() {
         {/* Polygon hint + controls */}
         {selectionMode === "polygon" && drawMode && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ fontSize: 11, color: "#2ecc71", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
+            <div style={{ fontSize: 11, color: "var(--green)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
               Click to add points · Double-click to finish
             </div>
             <button onClick={clearDraw} style={{
               background: "rgba(231,76,60,0.15)", border: "1px solid rgba(231,76,60,0.4)",
-              borderRadius: 4, color: "#e74c3c", padding: "4px 10px",
+              borderRadius: 4, color: "var(--red)", padding: "4px 10px",
               fontSize: 11, cursor: "pointer",
             }}>✕ Clear</button>
           </div>
@@ -499,11 +523,11 @@ export default function App() {
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button onClick={clearDraw} style={{
               background: "none", border: `1px solid ${border}`, borderRadius: 4,
-              color: "#c8d4e0", padding: "4px 10px", fontSize: 11, cursor: "pointer",
+              color: "var(--text)", padding: "4px 10px", fontSize: 11, cursor: "pointer",
             }}>~ Redraw</button>
             <button onClick={clearDraw} style={{
               background: "rgba(231,76,60,0.12)", border: "1px solid rgba(231,76,60,0.35)",
-              borderRadius: 4, color: "#e74c3c", padding: "4px 10px",
+              borderRadius: 4, color: "var(--red)", padding: "4px 10px",
               fontSize: 11, cursor: "pointer",
             }}>✕ Clear</button>
           </div>
@@ -514,11 +538,11 @@ export default function App() {
       {error && (
         <div style={{
           background: "rgba(231,76,60,0.12)", borderBottom: "1px solid rgba(231,76,60,0.25)",
-          padding: "8px 18px", fontSize: 12, color: "#e74c3c",
+          padding: "8px 18px", fontSize: 12, color: "var(--red)",
           display: "flex", justifyContent: "space-between", alignItems: "center",
         }}>
           <span>⚠ {error}</span>
-          <button onClick={() => setError(null)} style={{ background: "none", border: "none", color: "#e74c3c", cursor: "pointer", fontSize: 16 }}>✕</button>
+          <button onClick={() => setError(null)} style={{ background: "none", border: "none", color: "var(--red)", cursor: "pointer", fontSize: 16 }}>✕</button>
         </div>
       )}
 
@@ -526,15 +550,15 @@ export default function App() {
       {restoreOffer && !boundary && !loading && (
         <div style={{
           background: "rgba(0,120,200,0.1)", borderBottom: "1px solid rgba(0,180,216,0.2)",
-          padding: "7px 18px", fontSize: 12, color: "#c8d4e0",
+          padding: "7px 18px", fontSize: 12, color: "var(--text)",
           display: "flex", alignItems: "center", gap: 12,
         }}>
           <span>Last time you were looking at <b>{describeState(restoreOffer)}</b>.</span>
           <button onClick={() => { applySettings({ boundary: restoreOffer.boundary, filters: restoreOffer.filters, excludedGeoIds: restoreOffer.excluded }); setRestoreOffer(null); }} style={{
-            background: accent, border: "none", borderRadius: 5, color: "#000", padding: "4px 12px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+            background: accent, border: "none", borderRadius: 5, color: "var(--on-accent)", padding: "4px 12px", fontSize: 11, fontWeight: 700, cursor: "pointer",
           }}>Restore</button>
           <button onClick={() => setRestoreOffer(null)} style={{
-            background: "none", border: `1px solid ${border}`, borderRadius: 5, color: "#c8d4e0", padding: "4px 12px", fontSize: 11, cursor: "pointer",
+            background: "none", border: `1px solid ${border}`, borderRadius: 5, color: "var(--text)", padding: "4px 12px", fontSize: 11, cursor: "pointer",
           }}>Dismiss</button>
         </div>
       )}
@@ -552,13 +576,13 @@ export default function App() {
           {excludedGeoIds.size > 0 && (
             <>
               <span style={{ color: "rgba(0,120,200,0.4)" }}>·</span>
-              <span style={{ color: "#e74c3c" }}>{excludedGeoIds.size} location{excludedGeoIds.size !== 1 ? "s" : ""} excluded</span>
+              <span style={{ color: "var(--red)" }}>{excludedGeoIds.size} location{excludedGeoIds.size !== 1 ? "s" : ""} excluded</span>
             </>
           )}
           {outOfAreaSet.size > 0 && (
             <>
               <span style={{ color: "rgba(0,120,200,0.4)" }}>·</span>
-              <span style={{ color: "#f1c40f" }} title="Collisions outside the selected area sharing a location ID with one inside it">
+              <span style={{ color: "var(--yellow)" }} title="Collisions outside the selected area sharing a location ID with one inside it">
                 +{outOfAreaSet.size} out-of-area (same location)
               </span>
             </>
@@ -581,13 +605,14 @@ export default function App() {
       )}
 
       {/* ── Main ─────────────────────────────────────────────────── */}
-      <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+      <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
         <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
           <CollisionMap
             collisions={filteredCollisions}
             onMapClick={handleMapClick}
             searchMarker={selectionMode === "radius" ? searchMarker : null}
             fitRequest={fitRequest}
+            theme={theme}
             radiusKm={radiusKm}
             showHeatmap={showHeatmap}
             highlightGeoId={highlightGeoId}
@@ -599,34 +624,50 @@ export default function App() {
             highlightIds={highlightIds}
           />
 
-          {/* Dot legend */}
-          {!showHeatmap && (
+          {/* Dot legend (collapsible) */}
+          {!showHeatmap && !legendOpen && (
+            <button onClick={() => setLegendOpen(true)} aria-label="Show legend" style={{
+              position: "absolute", bottom: 24, left: 12, zIndex: 1000,
+              background: "var(--bg-overlay)", border: `1px solid ${border}`, borderRadius: 16,
+              color: "var(--text)", padding: "5px 12px", fontSize: 11, cursor: "pointer",
+              backdropFilter: "blur(4px)", display: "flex", alignItems: "center", gap: 6,
+            }}>
+              {["#e74c3c", "#e67e22", "#3498db", "#8e44ad"].map(c => <span key={c} style={{ width: 7, height: 7, borderRadius: "50%", background: c }} />)}
+              Legend ▴
+            </button>
+          )}
+          {!showHeatmap && legendOpen && (
             <div style={{
               position: "absolute", bottom: 24, left: 12,
-              background: "rgba(13,13,26,0.92)", border: `1px solid ${border}`,
-              borderRadius: 8, padding: "10px 14px", fontSize: 11,
+              background: "var(--bg-overlay)", border: `1px solid ${border}`,
+              borderRadius: 8, padding: "8px 14px 10px", fontSize: 11,
               backdropFilter: "blur(4px)", zIndex: 1000,
             }}>
+              <button onClick={() => setLegendOpen(false)} aria-label="Hide legend" style={{
+                display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center",
+                background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer",
+                fontSize: 10, letterSpacing: "0.1em", padding: "0 0 6px", textTransform: "uppercase",
+              }}><span>Legend</span><span aria-hidden="true">▾</span></button>
               {[["Fatal","#e74c3c"],["Non-fatal Injury","#e67e22"],["Property Damage Only","#3498db"],["Non-Reportable","#8e44ad"],["Unknown","#95a5a6"]].map(([label, color]) => (
                 <div key={label} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
                   <div style={{ width: 9, height: 9, borderRadius: "50%", background: color, flexShrink: 0 }} />
-                  <span style={{ color: "#c8d4e0" }}>{label}</span>
+                  <span style={{ color: "var(--text)" }}>{label}</span>
                 </div>
               ))}
               <div style={{ borderTop: `1px solid ${border}`, marginTop: 6, paddingTop: 6 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 3 }}>
-                  <svg width="11" height="14" viewBox="0 0 11 14" fill="#2ecc71" style={{display:"inline",verticalAlign:"middle",marginRight:6}}><circle cx="5.5" cy="1.5" r="1.5"/><path d="M3 4.5h5l-1 3H8l1 4H6.5l-.5-2-.5 2H4L5 7.5H4L3 4.5z"/></svg><span style={{ color: "#2ecc71" }}>Pedestrian involved</span>
+                  <svg width="11" height="14" viewBox="0 0 11 14" fill="var(--green)" style={{display:"inline",verticalAlign:"middle",marginRight:6}}><circle cx="5.5" cy="1.5" r="1.5"/><path d="M3 4.5h5l-1 3H8l1 4H6.5l-.5-2-.5 2H4L5 7.5H4L3 4.5z"/></svg><span style={{ color: "var(--green)" }}>Pedestrian involved</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
-                  <svg width="14" height="11" viewBox="0 0 14 11" fill="none" stroke="#2ecc71" strokeWidth="1.2" strokeLinecap="round" style={{display:"inline",verticalAlign:"middle",marginRight:6}}><circle cx="2.5" cy="8" r="2.5"/><circle cx="11.5" cy="8" r="2.5"/><path d="M2.5 8 L5 4 L8 5.5 L6 2.5 L9 2.5" strokeWidth="1.1"/><path d="M9 2.5 L11.5 8"/><circle cx="9" cy="2" r="0.9" fill="#2ecc71" stroke="none"/></svg><span style={{ color: "#2ecc71" }}>Cyclist involved</span>
+                  <svg width="14" height="11" viewBox="0 0 14 11" fill="none" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" style={{display:"inline",verticalAlign:"middle",marginRight:6}}><circle cx="2.5" cy="8" r="2.5"/><circle cx="11.5" cy="8" r="2.5"/><path d="M2.5 8 L5 4 L8 5.5 L6 2.5 L9 2.5" strokeWidth="1.1"/><path d="M9 2.5 L11.5 8"/><circle cx="9" cy="2" r="0.9" fill="var(--green)" stroke="none"/></svg><span style={{ color: "var(--green)" }}>Cyclist involved</span>
                 </div>
                 {outOfAreaSet.size > 0 && (
                   <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
-                    <div style={{ width: 9, height: 9, borderRadius: "50%", border: "1.5px dashed #f1c40f", flexShrink: 0, opacity: 0.7 }} />
-                    <span style={{ color: "#f1c40f" }}>Outside area (same location)</span>
+                    <div style={{ width: 9, height: 9, borderRadius: "50%", border: "1.5px dashed var(--yellow)", flexShrink: 0, opacity: 0.7 }} />
+                    <span style={{ color: "var(--yellow)" }}>Outside area (same location)</span>
                   </div>
                 )}
-                <div style={{ color: "#9aa8b8", fontSize: 10 }}>
+                <div style={{ color: "var(--text-dim)", fontSize: 10 }}>
                   {selectionMode === "radius" ? "Search point · click map to query" : "[ ] Polygon mode active"}
                 </div>
               </div>
@@ -637,16 +678,16 @@ export default function App() {
           {showHeatmap && (
             <div style={{
               position: "absolute", bottom: 24, left: 12,
-              background: "rgba(13,13,26,0.92)", border: `1px solid ${border}`,
+              background: "var(--bg-overlay)", border: `1px solid ${border}`,
               borderRadius: 8, padding: "10px 14px", fontSize: 11,
               backdropFilter: "blur(4px)", zIndex: 1000,
             }}>
-              <div style={{ fontSize: 10, color: "#9aa8b8", letterSpacing: "0.1em", marginBottom: 8 }}>COLLISION DENSITY</div>
-              <div style={{ width: 80, height: 8, borderRadius: 4, background: "linear-gradient(to right, #023e8a, #0077b6, #f1c40f, #e67e22, #e74c3c)", marginBottom: 3 }} />
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "#9aa8b8" }}>
+              <div style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.1em", marginBottom: 8 }}>COLLISION DENSITY</div>
+              <div style={{ width: 80, height: 8, borderRadius: 4, background: "linear-gradient(to right, #023e8a, #0077b6, var(--yellow), var(--orange), var(--red))", marginBottom: 3 }} />
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-dim)" }}>
                 <span>Low</span><span>High</span>
               </div>
-              <div style={{ marginTop: 6, fontSize: 9, color: "#9aa8b8" }}>Fatal weighted higher</div>
+              <div style={{ marginTop: 6, fontSize: 9, color: "var(--text-dim)" }}>Fatal weighted higher</div>
             </div>
           )}
 
@@ -655,9 +696,9 @@ export default function App() {
             <div style={{
               position: "absolute", top: "50%", left: "50%",
               transform: "translate(-50%, -50%)",
-              background: "rgba(13,13,26,0.88)", border: `1px solid ${border}`,
+              background: "var(--bg-overlay)", border: `1px solid ${border}`,
               borderRadius: 12, padding: "18px 28px", fontSize: 13,
-              color: "#9aa8b8", textAlign: "center", pointerEvents: "none", lineHeight: 2, zIndex: 1000,
+              color: "var(--text-dim)", textAlign: "center", pointerEvents: "none", lineHeight: 2, zIndex: 1000,
             }}>
               {selectionMode === "radius"
                 ? <>Click anywhere on the map<br />or search an address above</>
@@ -665,16 +706,42 @@ export default function App() {
               }
             </div>
           )}
+
+          {/* Narrow windows: button that opens the statistics panel */}
+          {narrow && !panelOpen && (
+            <button onClick={() => setPanelOpen(true)} aria-label="Open statistics panel" style={{
+              position: "absolute", top: 12, right: 12, zIndex: 1000,
+              background: "var(--accent)", color: "var(--on-accent)", border: "none", borderRadius: 16,
+              padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+              boxShadow: "0 2px 10px var(--shadow)",
+            }}>
+              Stats{filteredCollisions.length > 0 ? ` · ${filteredCollisions.length.toLocaleString()}` : ""} ‹
+            </button>
+          )}
         </div>
 
         {/* Sidebar */}
-        <aside style={{
-          width: 340, background: "#111124",
+        <aside aria-label="Statistics" style={{
+          width: narrow ? "min(340px, 92vw)" : 340, background: "var(--bg-panel)",
           borderLeft: `1px solid ${border}`,
           padding: "14px 12px",
           overflow: "hidden",
           display: "flex", flexDirection: "column", flexShrink: 0,
+          // Narrow windows: the panel slides over the map instead of squeezing it
+          ...(narrow ? {
+            position: "absolute", top: 0, right: 0, bottom: 0, zIndex: 2000,
+            transform: panelOpen ? "translateX(0)" : "translateX(105%)",
+            transition: "transform 0.22s ease",
+            boxShadow: panelOpen ? "-8px 0 28px var(--shadow)" : "none",
+            visibility: panelOpen ? "visible" : "hidden",
+          } : {}),
         }}>
+          {narrow && (
+            <button onClick={() => setPanelOpen(false)} aria-label="Close statistics panel" style={{
+              alignSelf: "flex-end", background: "none", border: "none", color: "var(--text-dim)",
+              cursor: "pointer", fontSize: 12, padding: "0 2px 8px", flexShrink: 0,
+            }}>Close ✕</button>
+          )}
           {filteredCollisions.length > 0 && (
             <button onClick={() => setShowReport(true)} style={{
               background: "linear-gradient(135deg, #0078C8, #00B4D8)",

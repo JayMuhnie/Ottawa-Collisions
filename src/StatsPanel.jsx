@@ -10,8 +10,8 @@ import RepeatLocations from "./RepeatLocations";
 
 const S = {
   card: {
-    background: "rgba(255,255,255,0.04)",
-    border: "1px solid rgba(255,255,255,0.08)",
+    background: "var(--surface-1)",
+    border: "1px solid var(--border)",
     borderRadius: 8,
     padding: "14px 16px",
     marginBottom: 10,
@@ -20,20 +20,20 @@ const S = {
     fontSize: 10,
     letterSpacing: "0.12em",
     textTransform: "uppercase",
-    color: "#9aa8b8",
+    color: "var(--text-dim)",
     marginBottom: 10,
     fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
   },
 };
 
 const tooltipStyle = {
-  contentStyle: { background: "#0d1b2e", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 6, fontSize: 11 },
-  labelStyle: { color: "#dce4f0" },
-  itemStyle: { color: "#c8d4e0" },
+  contentStyle: { background: "var(--bg-tooltip)", border: "1px solid var(--border-strong)", borderRadius: 6, fontSize: 11 },
+  labelStyle: { color: "var(--text-strong)" },
+  itemStyle: { color: "var(--text)" },
 };
 
-const accent = "#00b4d8";
-const border = "rgba(255,255,255,0.08)";
+const accent = "var(--accent)";
+const border = "var(--border)";
 
 const TABS = ["Stats", "Locations"];
 
@@ -43,8 +43,8 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
 
   if (loading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", flexDirection: "column", gap: 12, color: "#9aa8b8" }}>
-        <div style={{ width:28, height:28, border:"3px solid rgba(255,255,255,0.1)", borderTop:"3px solid #9aa8b8", borderRadius:"50%", animation:"spin 1s linear infinite" }} />
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", flexDirection: "column", gap: 12, color: "var(--text-dim)" }}>
+        <div style={{ width:28, height:28, border:"3px solid var(--border-strong)", borderTop:"3px solid var(--text-dim)", borderRadius:"50%", animation:"spin 1s linear infinite" }} />
         <div style={{ fontSize: 12 }}>Loading collision data…</div>
         <style>{`@keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }`}</style>
       </div>
@@ -54,8 +54,8 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
   if (!collisions.length) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: 24 }}>
-        <div style={{ textAlign: "center", color: "#9aa8b8" }}>
-          <svg width="36" height="44" viewBox="0 0 36 44" fill="#9aa8b8" style={{ marginBottom: 14 }}><path d="M18 0C11 0 5 6 5 13c0 10 13 27 13 27s13-17 13-27C31 6 25 0 18 0zm0 18a5 5 0 110-10 5 5 0 010 10z"/></svg>
+        <div style={{ textAlign: "center", color: "var(--text-dim)" }}>
+          <svg width="36" height="44" viewBox="0 0 36 44" fill="var(--text-dim)" style={{ marginBottom: 14 }}><path d="M18 0C11 0 5 6 5 13c0 10 13 27 13 27s13-17 13-27C31 6 25 0 18 0zm0 18a5 5 0 110-10 5 5 0 010 10z"/></svg>
           <div style={{ fontSize: 12, lineHeight: 1.7 }}>Click anywhere on the map<br />or search an address to load<br />collision data for that area.</div>
         </div>
       </div>
@@ -147,7 +147,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
             background: "none",
             border: "none",
             borderBottom: tab === t ? `2px solid ${accent}` : "2px solid transparent",
-            color: tab === t ? accent : "#9aa8b8",
+            color: tab === t ? accent : "var(--text-dim)",
             padding: "6px 14px",
             fontSize: 11,
             cursor: "pointer",
@@ -157,7 +157,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
           }}>
             {t}
             {t === "Locations" && allLocations.length > 0 && (
-              <span style={{ marginLeft: 5, background: accent, color: "#000", borderRadius: 10, padding: "0 5px", fontSize: 10 }}>
+              <span style={{ marginLeft: 5, background: accent, color: "var(--on-accent)", borderRadius: 10, padding: "0 5px", fontSize: 10 }}>
                 {allLocations.length}
               </span>
             )}
@@ -179,7 +179,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
           }}
           title="Export an Excel file: a Summary sheet with the report tables, and a Collisions sheet with every row"
           style={{
-            background: "rgba(255,255,255,0.06)",
+            background: "var(--surface-2)",
             border: `1px solid ${border}`,
             borderRadius: 4,
             padding: "3px 9px",
@@ -187,7 +187,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
             cursor: "pointer",
             fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
             marginBottom: 2,
-            color: exportState === "saved" ? "#2ecc71" : exportState === "error" ? "#e74c3c" : "#c8d4e0",
+            color: exportState === "saved" ? "var(--green)" : exportState === "error" ? "var(--red)" : "var(--text)",
             opacity: exportState === "working" ? 0.6 : 1,
           }}
         >
@@ -201,9 +201,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
             {/* KPIs */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
               {[
-                { label: "Total", value: collisions.length, color: "#dce4f0" },
-                { label: "Fatal", value: fatal, color: "#e74c3c" },
-                { label: "Injury", value: injury, color: "#e67e22" },
+                { label: "Total", value: collisions.length, color: "var(--text-strong)" },
+                { label: "Fatal", value: fatal, color: "var(--red)" },
+                { label: "Injury", value: injury, color: "var(--orange)" },
               ].map(({ label, value, color }) => (
                 <div key={label} style={{ ...S.card, padding: "12px 10px", marginBottom: 0, textAlign: "center" }}>
                   <div style={{ ...S.sectionTitle, marginBottom: 4 }}>{label}</div>
@@ -218,8 +218,8 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
             {(pedCount > 0 || cycCount > 0) && (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
                 {[
-                  { label: "Pedestrian", value: pedCount, fatal: pedFatal, color: "#2ecc71" },
-                  { label: "Cyclist", value: cycCount, fatal: cycFatal, color: "#2ecc71" },
+                  { label: "Pedestrian", value: pedCount, fatal: pedFatal, color: "var(--green)" },
+                  { label: "Cyclist", value: cycCount, fatal: cycFatal, color: "var(--green)" },
                 ].map(({ label, value, fatal: f, color }) => (
                   <div key={label} style={{ ...S.card, padding: "10px 12px", marginBottom: 0 }}>
                     <div style={{ ...S.sectionTitle, marginBottom: 4 }}>{label}</div>
@@ -227,9 +227,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                       {value.toLocaleString()}
                     </div>
                     {f > 0 && (
-                      <div style={{ fontSize: 10, color: "#e74c3c", marginTop: 2 }}>{f} fatal</div>
+                      <div style={{ fontSize: 10, color: "var(--red)", marginTop: 2 }}>{f} fatal</div>
                     )}
-                    <div style={{ fontSize: 10, color: "#9aa8b8", marginTop: 2 }}>
+                    <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 2 }}>
                       {collisions.length > 0 ? `${((value / collisions.length) * 100).toFixed(1)}% of total` : ""}
                     </div>
                   </div>
@@ -248,7 +248,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                     ))}
                   </Pie>
                   <Tooltip {...tooltipStyle} />
-                  <Legend wrapperStyle={{ fontSize: 10, color: "#c8d4e0" }} />
+                  <Legend wrapperStyle={{ fontSize: 10, color: "var(--text)" }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -259,9 +259,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                 <div style={S.sectionTitle}>Year-over-Year Trend</div>
                 <ResponsiveContainer width="100%" height={130}>
                   <LineChart data={yearData} margin={{ top: 4, right: 8, bottom: 0, left: -20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                    <XAxis dataKey="year" tick={{ fontSize: 10, fill: "#9aa8b8" }} />
-                    <YAxis tick={{ fontSize: 10, fill: "#9aa8b8" }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" />
+                    <XAxis dataKey="year" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
+                    <YAxis tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
                     <Tooltip {...tooltipStyle} />
                     <Line type="monotone" dataKey="count" stroke={accent} strokeWidth={2} dot={{ fill: accent, r: 3 }} activeDot={{ r: 5 }} />
                   </LineChart>
@@ -275,9 +275,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                 <div style={S.sectionTitle}>Collision Type</div>
                 <ResponsiveContainer width="100%" height={Math.max(100, typeData.length * 26)}>
                   <BarChart data={typeData} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "#9aa8b8" }} />
-                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "#c8d4e0" }} width={120} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
+                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
                     <Tooltip {...tooltipStyle} />
                     <Bar dataKey="value" radius={[0, 3, 3, 0]}>
                       {typeData.map((_, i) => <Cell key={i} fill={CHART_PALETTE[i % CHART_PALETTE.length]} />)}
@@ -293,9 +293,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                 <div style={S.sectionTitle}>Road Surface Conditions</div>
                 <ResponsiveContainer width="100%" height={Math.max(80, roadData.length * 24)}>
                   <BarChart data={roadData} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "#9aa8b8" }} />
-                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "#c8d4e0" }} width={120} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
+                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
                     <Tooltip {...tooltipStyle} />
                     <Bar dataKey="value" fill="#48cae4" radius={[0, 3, 3, 0]} />
                   </BarChart>
@@ -309,9 +309,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                 <div style={S.sectionTitle}>Weather Conditions</div>
                 <ResponsiveContainer width="100%" height={Math.max(80, envData.length * 24)}>
                   <BarChart data={envData} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "#9aa8b8" }} />
-                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "#c8d4e0" }} width={120} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
+                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
                     <Tooltip {...tooltipStyle} />
                     <Bar dataKey="value" fill="#0077b6" radius={[0, 3, 3, 0]} />
                   </BarChart>
@@ -321,7 +321,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
 
             <div style={{ fontSize: 10, color: "#4a5568", textAlign: "center", paddingBottom: 16, lineHeight: 1.7 }}>
               Source: City of Ottawa Open Data · Traffic Collisions 2017–present
-              {collisions.length >= 2000 && <><br /><span style={{ color: "#e67e22" }}>Map shows first 2,000 results</span></>}
+              {collisions.length >= 2000 && <><br /><span style={{ color: "var(--orange)" }}>Map shows first 2,000 results</span></>}
             </div>
           </>
         ) : (

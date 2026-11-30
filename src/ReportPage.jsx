@@ -321,6 +321,16 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           @page {
             size: letter portrait;
             margin: 20mm 18mm 22mm 18mm;
+            background: #ffffff;
+            /* Footer on every page: data source on the left, page numbers on the right */
+            @bottom-left {
+              content: "Source: City of Ottawa Open Data, Traffic Collisions · Generated ${generated}";
+              font: 8pt Arial, sans-serif; color: #666666; vertical-align: top; padding-top: 6mm;
+            }
+            @bottom-right {
+              content: "Page " counter(page) " of " counter(pages);
+              font: 8pt Arial, sans-serif; color: #666666; vertical-align: top; padding-top: 6mm;
+            }
           }
 
           /* ── White background everywhere — saves ink ── */
@@ -358,6 +368,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           .summary-block tr { page-break-inside: avoid; }
           /* keep each section heading with the start of its table */
           .summary-block h2, .section-heading { break-after: avoid; page-break-after: avoid; }
+          .report-title { border-top-color: #0078C8 !important; }
           .summary-card { break-before: avoid; page-break-before: avoid; }
           /* Same width for every table: no card border/padding around the summary tables */
           .summary-card { border: none !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
@@ -400,7 +411,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
       <div className="report-content" style={{ maxWidth: 960, margin: "0 auto", padding: "32px 28px" }}>
 
         {/* Report title */}
-        <div style={{ marginBottom: 28, paddingBottom: 20, borderBottom: "1px solid #1e2535" }}>
+        <div className="report-title" style={{ marginBottom: 28, paddingBottom: 20, paddingTop: 16, borderTop: "4px solid #0078C8", borderBottom: "1px solid #1e2535" }}>
           <div style={{ fontSize: 9, letterSpacing: "0.2em", color: "#0078C8", marginBottom: 6, textTransform: "uppercase" }}>
             City of Ottawa Collisions (Open Data) · {generated}
           </div>
