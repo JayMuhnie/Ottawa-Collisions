@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
 import { iconSvgString, iconWidth } from "./icons";
+import { heatWeight, HEAT_GRADIENT } from "./heat";
+import { circleBounds } from "./selection";
 import { cartoLeafletUrls, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
@@ -387,24 +389,26 @@ export default function CollisionMap({
     layerGroupRef.current.clearLayers();
     if (heatLayerRef.current) { mapRef.current.removeLayer(heatLayerRef.current); heatLayerRef.current = null; }
 
+    let cancelled = false;
     if (showHeatmap) {
       const pts = [];
       collisions.forEach(f => {
         const pos = getLatLng(f);
         if (!pos) return;
         const sev = collisionSeverity(f.properties || {});
-        pts.push([pos.lat, pos.lng, sev === "Fatal" ? 1.0 : sev === "Major Injury" ? 0.8 : (sev === "Minor/Minimal Injury" || sev === "Injury (level unknown)") ? 0.5 : 0.3]);
+        pts.push([pos.lat, pos.lng, heatWeight(sev)]);
       });
       const buildHeat = () => {
+        if (cancelled || heatLayerRef.current) return;       // a newer run has taken over, or it is already built
         if (window.L?.heatLayer && pts.length > 0) {
           heatLayerRef.current = window.L.heatLayer(pts, {
             radius: 22, blur: 18, maxZoom: 17,
-            gradient: { 0.2: "#023e8a", 0.4: "#0077b6", 0.6: "#f1c40f", 0.8: "#e67e22", 1.0: "#e74c3c" },
+            gradient: HEAT_GRADIENT,
           }).addTo(mapRef.current);
         }
       };
       buildHeat();
-      if (!heatLayerRef.current) setTimeout(buildHeat, 1000);
+      if (!heatLayerRef.current) setTimeout(buildHeat, 1000);       // the heat library may still be loading
     } else {
       collisions.forEach((feature) => {
         const pos = getLatLng(feature);
@@ -469,6 +473,7 @@ export default function CollisionMap({
         layerGroupRef.current.addLayer(marker);
       });
     }
+    return () => { cancelled = true; };
   }, [collisions, showHeatmap, outOfAreaIds]);
 
   // ── Highlight repeat location ─────────────────────────────────────
@@ -516,13 +521,15 @@ export default function CollisionMap({
         iconSize: [14, 14], iconAnchor: [7, 7], className: "",
       })
     }).addTo(searchLayerRef.current);
-    const circle = L.circle([lat, lng], {
+    L.circle([lat, lng], {
       radius: radiusKm * 1000,
       color: "#f1c40f", fillColor: "#f1c40f",
       fillOpacity: 0.04, weight: 1.5, dashArray: "6 5",
     }).addTo(searchLayerRef.current);
-    // Frame the whole selection, whatever the screen size (a fixed zoom looks tiny on a small screen)
-    mapRef.current?.fitBounds(circle.getBounds(), { padding: [48, 48], maxZoom: 17, animate: true });
+    // Frame the whole selection, whatever the screen size (a fixed zoom looks tiny on a small screen).
+    // The bounds come from the centre and radius, not from the circle: while the heat map is showing, the circle's
+    // layer is off the map, and asking such a circle for its bounds throws (which used to blank the whole page).
+    mapRef.current?.fitBounds(circleBounds(lat, lng, radiusKm), { padding: [48, 48], maxZoom: 17, animate: true });
   }, [searchMarker, radiusKm]);
 
   // ── Frame a polygon loaded from a link, a settings file or the last session ──

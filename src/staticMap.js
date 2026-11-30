@@ -5,6 +5,7 @@ import { bandShapes, segmentBboxes, clampWidth } from "./corridor.js";
 import { SEVERITY_COLORS, SEVERITY_ORDER, collisionSeverity, getLatLng, OTTAWA_CENTER } from "./utils.js";
 import { featureKey } from "./utils.js";
 import { cartoTileUrls, cleanKey, CARTO_NATIVE_ZOOM } from "./basemap.js";
+import { drawHeat, heatPoints, gradientLut } from "./heat.js";
 
 export const TILE = 256, MAX_TILE_Z = 16, MAX_VIEW_Z = 17;
 const R = 6371000;
@@ -105,7 +106,34 @@ function defaultDeps() {
   };
 }
 
-function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr }) {
+// Small key for the heatmap: the colour ramp from low to high
+export const HEAT_LEGEND_TITLE = "Collision density";
+export const HEAT_LEGEND_NOTE = "weighted by severity";
+function drawHeatLegend(ctx, W, H) {
+  const lut = gradientLut();
+  const lx = 8, bw = 96, bh = 8;
+  ctx.font = "9px Arial, sans-serif";
+  const w = Math.max(bw, ctx.measureText(`${HEAT_LEGEND_TITLE}, ${HEAT_LEGEND_NOTE}`).width) + 12, h = 44;
+  const ly = H - h - 8;
+  ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.fillRect(lx, ly, w, h);
+  ctx.lineWidth = 0.5; ctx.strokeStyle = "#bbbbbb"; ctx.strokeRect(lx, ly, w, h);
+  ctx.fillStyle = "#222222"; ctx.textAlign = "left";
+  ctx.fillText(HEAT_LEGEND_TITLE, lx + 6, ly + 11);
+  ctx.font = "8px Arial, sans-serif"; ctx.fillStyle = "#555555";
+  ctx.fillText(HEAT_LEGEND_NOTE, lx + 6, ly + 21);
+  const steps = 48;
+  for (let i = 0; i < steps; i++) {
+    const k = Math.round((i / (steps - 1)) * 255) * 4;
+    ctx.fillStyle = `rgb(${lut[k]},${lut[k + 1]},${lut[k + 2]})`;
+    ctx.fillRect(lx + 6 + (i * bw) / steps, ly + 26, bw / steps + 0.5, bh);
+  }
+  ctx.fillStyle = "#222222"; ctx.font = "8px Arial, sans-serif";
+  ctx.textAlign = "left"; ctx.fillText("Low", lx + 6, ly + 41);
+  ctx.textAlign = "right"; ctx.fillText("High", lx + 6 + bw, ly + 41);
+  ctx.textAlign = "left";
+}
+
+function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr, mode = "points" }) {
   const { width: W, height: H } = view;
   ctx.fillStyle = "#eceef0";
   ctx.fillRect(0, 0, W, H);
@@ -152,9 +180,15 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
     ctx.setLineDash([]);
   }
 
+  // ── heatmap: density of collisions (fatal counts most), instead of dots ──
+  if (mode === "heat") {
+    drawHeat(ctx, deps, { points: heatPoints(features, view, project), W, H, dpr });
+    drawHeatLegend(ctx, W, H);
+  }
+
   // ── collisions (the most serious last so they sit on top) ──
   const present = new Set();
-  const dots = features.map(f => {
+  const dots = mode === "heat" ? [] : features.map(f => {
     const pos = getLatLng(f);
     if (!pos) return null;
     const sev = collisionSeverity(f.properties || {});
@@ -172,7 +206,7 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
   });
 
   // ── legend (only the severities that appear) ──
-  const items = SEV_KEYS.filter(k => present.has(k));
+  const items = mode === "heat" ? [] : SEV_KEYS.filter(k => present.has(k));
   if (items.length) {
     ctx.font = "9px Arial, sans-serif";
     const w = 6 + Math.max(...items.map(k => ctx.measureText(k).width)) + 22, h = 8 + items.length * 12;
@@ -205,7 +239,7 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
 // Draws the map and returns a PNG data URL. If the basemap tiles can't be fetched (offline, blocked, or the
 // browser refuses to export an image that used them) the map is drawn again without them, so the report still
 // shows where the collisions are.
-export async function renderStaticMap({ features, boundary, outOfAreaKeys, width = 520, dpr = 2, deps = defaultDeps(), cartoKey = import.meta.env?.VITE_CARTO_KEY }) {
+export async function renderStaticMap({ features, boundary, outOfAreaKeys, mode = "points", width = 520, dpr = 2, deps = defaultDeps(), cartoKey = import.meta.env?.VITE_CARTO_KEY }) {
   const view = chooseView(boundaryBounds(boundary, features), width);
   const key = cleanKey(cartoKey);
   const fetchTiles = async (list, urlFn) => Promise.all(list.map(async t => ({ t, img: await deps.loadImage(urlFn(t.z, t.x, t.y)) })));
@@ -232,7 +266,7 @@ export async function renderStaticMap({ features, boundary, outOfAreaKeys, width
     const canvas = deps.createCanvas(Math.round(view.width * dpr), Math.round(view.height * dpr));
     const ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
-    drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr });
+    drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr, mode });
     return canvas;
   };
 
@@ -241,5 +275,5 @@ export async function renderStaticMap({ features, boundary, outOfAreaKeys, width
   let dataUrl;
   try { dataUrl = canvas.toDataURL("image/png"); }
   catch { tilesUsed = false; canvas = paint({ base: [], labels: [] }); dataUrl = canvas.toDataURL("image/png"); }
-  return { dataUrl, width: view.width, height: view.height, zoom: view.zoom, tilesUsed, source: tilesUsed ? source : null, tilesTotal: list.length, tilesLoaded: loaded };
+  return { dataUrl, mode, width: view.width, height: view.height, zoom: view.zoom, tilesUsed, source: tilesUsed ? source : null, tilesTotal: list.length, tilesLoaded: loaded };
 }

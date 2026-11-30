@@ -64,3 +64,37 @@ describe("location summary tables footnote", () => {
   });
 });
 
+
+describe("report header tiles and map style option", () => {
+  const mk = (id, extra = {}) => makeFeature(id, 45.42, -75.7, { Geo_ID: "0000001", Location: "A ST @ B ST (0000001)", Accident_Year: 2020, ...extra });
+  const html = renderToString(<ReportPage collisions={[mk(1, { num_of_pedestrians: 1 }), mk(2, { num_of_bicycles: 1 })]} locationLabel="t"
+    boundary={{ type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.25 }} onBack={() => {}} />).replace(/<!-- -->/g, "");
+  it("the tiles say Pedestrians and Cyclists in full", () => {
+    expect(html).toContain(">Pedestrians<");
+    expect(html).toContain(">Cyclists<");
+    expect(html).not.toContain(">Ped<");
+    expect(html).not.toContain(">Cyc<");
+  });
+  it("offers Heatmap and Points, with Heatmap chosen to start with", () => {
+    expect(html).toMatch(/data-map-style="heat"[^>]*>Heatmap</);
+    expect(html).toMatch(/data-map-style="points"[^>]*>Points</);
+    expect(html).toMatch(/aria-checked="true"[^>]*data-map-style="heat"|data-map-style="heat"[^>]*aria-checked="true"|aria-checked="true"[^>]*title="[^"]*"[^>]*data-map-style="heat"/);
+    expect(html).toMatch(/aria-checked="false"[^>]*(title="[^"]*")?[^>]*data-map-style="points"/);
+  });
+});
+
+describe("map style is remembered between visits", () => {
+  const mk = (id) => makeFeature(id, 45.42, -75.7, { Geo_ID: "0000001", Location: "A ST @ B ST (0000001)", Accident_Year: 2020 });
+  const checked = (stored) => {
+    const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => (k === "ottawa-collisions-report-map-style" ? stored : null), setItem() {} } });
+    try {
+      const h = renderToString(<ReportPage collisions={[mk(1)]} locationLabel="t" boundary={{ type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.25 }} onBack={() => {}} />);
+      return [...h.matchAll(/<button[^>]*aria-checked="true"[^>]*>/g)].map(m => m[0].match(/data-map-style="(\w+)"/)?.[1]).filter(Boolean);
+    } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
+  };
+  it("nothing saved: heatmap", () => expect(checked(null)).toEqual(["heat"]));
+  it("saved heat: heatmap", () => expect(checked("heat")).toEqual(["heat"]));
+  it("saved points: points", () => expect(checked("points")).toEqual(["points"]));
+  it("anything else saved: heatmap", () => expect(checked("banana")).toEqual(["heat"]));
+});

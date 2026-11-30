@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { makeDataset, makeFeature, destination, mulberry32 } from "./helpers/dataset.js";
 import { installFakeArcgis } from "./helpers/fakeArcgis.js";
 import { expectedRadius, expectedPolygon, chordDistanceM, insidePolygonMercator, idSet, setDiff, distanceToPolygonEdgeM } from "./helpers/oracle.js";
-import { selectInRadius, selectInPolygon, visibleCollisions, outOfAreaKeys } from "../src/selection.js";
+import { selectInRadius, selectInPolygon, visibleCollisions, outOfAreaKeys, circleBounds } from "../src/selection.js";
 import { saveFileAs, getAllLocations, featureKeysInLocations, featureKey, ownLocationKey, applyFilters, pointInPolygon } from "../src/utils.js";
 
 const ids = (fs) => idSet(fs);
@@ -254,5 +254,32 @@ describe("saveFileAs (settings file)", () => {
     globalThis.URL.createObjectURL = () => "blob:x"; globalThis.URL.revokeObjectURL = () => {};
     expect(await saveFileAs("x", "s.json")).toBe("downloaded");
     expect(clicked).toBe(true);
+  });
+});
+
+describe("circleBounds (framing a radius selection)", () => {
+  // distance in metres between two points on the same sphere, by haversine
+  const dist = (a, b) => {
+    const R = 6371000, rad = (x) => (x * Math.PI) / 180;
+    const h = Math.sin(rad(b[0] - a[0]) / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(rad(b[1] - a[1]) / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+  it.each([[45.42, -75.7, 0.25], [45.42, -75.7, 1], [45.42, -75.7, 5], [60, 10, 0.5], [0, 0, 2], [-33.9, 151.2, 0.25]])(
+    "at %d, %d with a %d km radius the box edges are that far from the centre", (lat, lng, km) => {
+      const [[s, w], [n, e]] = circleBounds(lat, lng, km);
+      expect(dist([lat, lng], [n, lng])).toBeCloseTo(km * 1000, -1);
+      expect(dist([lat, lng], [s, lng])).toBeCloseTo(km * 1000, -1);
+      expect(dist([lat, lng], [lat, e]) / (km * 1000)).toBeGreaterThan(0.999);
+      expect(dist([lat, lng], [lat, e]) / (km * 1000)).toBeLessThan(1.001);
+      expect(dist([lat, lng], [lat, w]) / (km * 1000)).toBeGreaterThan(0.999);
+    });
+  it("is centred on the point, south-west first", () => {
+    const [[s, w], [n, e]] = circleBounds(45.42, -75.7, 0.5);
+    expect(s).toBeLessThan(45.42); expect(n).toBeGreaterThan(45.42); expect(w).toBeLessThan(-75.7); expect(e).toBeGreaterThan(-75.7);
+    expect((s + n) / 2).toBeCloseTo(45.42, 10); expect((w + e) / 2).toBeCloseTo(-75.7, 10);
+  });
+  it("grows with the radius", () => {
+    const small = circleBounds(45.4, -75.7, 0.25), big = circleBounds(45.4, -75.7, 1);
+    expect(big[1][0] - big[0][0]).toBeCloseTo((small[1][0] - small[0][0]) * 4, 8);
   });
 });

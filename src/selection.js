@@ -104,3 +104,12 @@ export function outOfAreaKeys(collisions, boundary) {
   collisions.forEach(f => { if (!insideBoundary(f, boundary)) out.add(featureKey(f)); });
   return out;
 }
+
+// The box around a circle of radiusKm at (lat, lng), as [[south, west], [north, east]]. Worked out from the numbers
+// alone so it needs no map and no layer (a circle that is not on the map cannot say what its bounds are).
+export function circleBounds(lat, lng, radiusKm) {
+  const R = 6371000;                                              // metres, the sphere Leaflet's circles use
+  const dLat = (radiusKm * 1000 / R) * (180 / Math.PI);
+  const dLng = dLat / Math.cos((lat * Math.PI) / 180);
+  return [[lat - dLat, lng - dLng], [lat + dLat, lng + dLng]];
+}

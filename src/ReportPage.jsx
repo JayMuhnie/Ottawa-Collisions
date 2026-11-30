@@ -315,6 +315,13 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   const [mapOn, setMapOn] = useState(() => {
     try { return localStorage.getItem("ottawa-collisions-report-map") !== "off"; } catch { return true; }
   });
+  // Heatmap (default) or the individual collisions as dots
+  const [mapStyle, setMapStyle] = useState(() => {
+    try { return localStorage.getItem("ottawa-collisions-report-map-style") === "points" ? "points" : "heat"; } catch { return "heat"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("ottawa-collisions-report-map-style", mapStyle); } catch { /* ignore */ }
+  }, [mapStyle]);
   const [map, setMap] = useState({ state: "idle", image: null });   // idle | loading | ready
   useEffect(() => {
     try { localStorage.setItem("ottawa-collisions-report-map", mapOn ? "on" : "off"); } catch { /* ignore */ }
@@ -323,11 +330,11 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
     if (!mapOn) { setMap({ state: "idle", image: null }); return; }
     let live = true;
     setMap(m => ({ ...m, state: "loading" }));
-    renderStaticMap({ features: collisions, boundary, outOfAreaKeys: computeOutOfArea(collisions, boundary) })
+    renderStaticMap({ features: collisions, boundary, mode: mapStyle, outOfAreaKeys: computeOutOfArea(collisions, boundary) })
       .then(image => { if (live) setMap({ state: "ready", image }); })
       .catch(() => { if (live) setMap({ state: "idle", image: null }); });
     return () => { live = false; };
-  }, [mapOn, collisions, boundary]);
+  }, [mapOn, mapStyle, collisions, boundary]);
 
   return (
     <div data-report-theme={theme === "light" ? "light" : "dark"} style={{
@@ -439,6 +446,16 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           <input type="checkbox" checked={mapOn} onChange={e => setMapOn(e.target.checked)} style={{ accentColor: "#0078C8" }} />
           Include map
         </label>
+        {mapOn && (
+          <span role="radiogroup" aria-label="Map style" style={{ display: "inline-flex", border: "1px solid var(--r-btn-line)", borderRadius: 6, overflow: "hidden" }}>
+            {[["heat", "Heatmap", "Show where collisions are concentrated (fatal and major count most)"], ["points", "Points", "Show each collision as a dot coloured by severity"]].map(([id, label, tip]) => (
+              <button key={id} role="radio" aria-checked={mapStyle === id} title={tip} data-map-style={id} onClick={() => setMapStyle(id)} style={{
+                border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
+                background: mapStyle === id ? "#0078C8" : "var(--r-btn)", color: mapStyle === id ? "#fff" : "var(--r-muted)", fontWeight: mapStyle === id ? 600 : 400,
+              }}>{label}</button>
+            ))}
+          </span>
+        )}
         <button onClick={() => window.print()} disabled={map.state === "loading"} style={{
           background: "#0078C8", border: "none", borderRadius: 6,
           color: "#fff", padding: "6px 18px", fontSize: 12,
@@ -470,8 +487,8 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
               { label: "Major",     value: totalMajor,         color: SEV_COLORS["Major Injury"] },
               { label: "Minor",     value: totalMinor,         color: SEV_COLORS["Minor/Minimal Injury"] },
               { label: "Locations", value: locations.length,   color: "#0078C8" },
-              { label: "Ped",       value: totalPed,            color: "var(--r-green)" },
-              { label: "Cyc",       value: totalCyc,            color: "var(--r-green)" },
+              { label: "Pedestrians", value: totalPed,            color: "var(--r-green)" },
+              { label: "Cyclists",  value: totalCyc,            color: "var(--r-green)" },
             ].map(({ label, value, color }) => (
               <div key={label} style={{
                 background: "var(--r-tile)", border: "1px solid var(--r-border)",
@@ -504,10 +521,12 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             </h2>
             {map.image ? (
               <>
-                <img className="report-map" src={map.image.dataUrl} alt="Map of the selection area with collisions coloured by severity"
+                <img className="report-map" src={map.image.dataUrl} alt={map.image.mode === "heat" ? "Heatmap of collisions in the selection area" : "Map of the selection area with collisions coloured by severity"}
                   style={{ display: "block", width: "100%", height: "auto", border: "1px solid var(--r-border)" }} />
                 <div style={{ fontSize: 10, color: "var(--r-dim)", marginTop: 6 }}>
-                  Collisions are coloured by severity{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
+                  {map.image.mode === "heat"
+                    ? "Heatmap of collision density, weighted by severity (fatal counts most). Colours are relative to this area: red is its busiest spot"
+                    : "Collisions are coloured by severity"}{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
                   {!map.image.tilesUsed && " The basemap could not be loaded, so only the collisions and selection area are shown."}
                 </div>
               </>

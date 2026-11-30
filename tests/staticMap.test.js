@@ -76,10 +76,12 @@ describe("framing", () => {
 
 // A stand-in canvas that records what is drawn
 function fakeDeps({ image = {}, failExport = false } = {}) {
-  const calls = { arc: 0, drawImage: 0, fillText: [], canvases: 0 };
+  const calls = { arc: 0, drawImage: 0, fillText: [], canvases: 0, putImageData: 0, sizes: [] };
   let exports = 0;
-  const makeCtx = () => new Proxy({}, {
+  const makeCtx = (w = 0, h = 0) => new Proxy({}, {
     get: (_, k) => {
+      if (k === "getImageData") return (x, y, iw, ih) => ({ data: new Uint8ClampedArray(iw * ih * 4) });
+      if (k === "putImageData") return () => { calls.putImageData++; };
       if (k === "arc") return () => { calls.arc++; };
       if (k === "drawImage") return () => { calls.drawImage++; };
       if (k === "fillText") return (t) => { calls.fillText.push(t); };
@@ -90,9 +92,9 @@ function fakeDeps({ image = {}, failExport = false } = {}) {
   });
   return {
     calls,
-    createCanvas: () => {
-      calls.canvases++;
-      return { getContext: () => makeCtx(), toDataURL: () => { if (failExport && exports++ === 0) throw new Error("tainted"); return "data:image/png;base64,FAKE"; } };
+    createCanvas: (w, h) => {
+      calls.canvases++; calls.sizes.push([w, h]);
+      return { getContext: () => makeCtx(w, h), toDataURL: () => { if (failExport && exports++ === 0) throw new Error("tainted"); return "data:image/png;base64,FAKE"; } };
     },
     loadImage: async () => image,
   };
