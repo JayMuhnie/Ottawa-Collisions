@@ -85,3 +85,49 @@ export const expectedPolygon = (dataset, poly) =>
 
 export const idSet = (features) => new Set(features.map((f) => f.properties.OBJECTID));
 export const setDiff = (a, b) => [...a].filter((x) => !b.has(x));
+
+// ── Corridors: great-circle (spherical) geometry, independent of the app's flat local frame ──
+function bearing(aLat, aLng, bLat, bLng) {
+  const p1 = rad(aLat), p2 = rad(bLat), dl = rad(bLng - aLng);
+  return Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
+}
+
+// Distance (m) from point to one segment on the sphere, plus where along it the point projects.
+// Returns { dist, along, len } where along is the signed along-track distance from the segment start.
+export function segmentGeometry(pLat, pLng, aLat, aLng, bLat, bLng) {
+  const len = chordDistanceM(aLat, aLng, bLat, bLng);
+  const d13 = chordDistanceM(aLat, aLng, pLat, pLng) / R;
+  const th13 = bearing(aLat, aLng, pLat, pLng), th12 = bearing(aLat, aLng, bLat, bLng);
+  const xt = Math.asin(Math.sin(d13) * Math.sin(th13 - th12));
+  const at = Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(xt)))) * Math.sign(Math.cos(th13 - th12));
+  return { xtrack: Math.abs(xt) * R, along: at * R, len };
+}
+
+// Is the point within half a width of the line? (flat ends, round bends). Also returns the margin to the
+// threshold so tests can ignore points that sit within centimetres of the edge.
+export function corridorMargin(pLat, pLng, vertices, halfM) {
+  const n = vertices.length;
+  let best = Infinity;   // smallest (distance - half) over eligible parts
+  for (let i = 0; i < n - 1; i++) {
+    const [aLa, aLn] = vertices[i], [bLa, bLn] = vertices[i + 1];
+    const g = segmentGeometry(pLat, pLng, aLa, aLn, bLa, bLn);
+    let d;
+    if (g.along >= 0 && g.along <= g.len) d = g.xtrack;
+    else if (g.along < 0) { if (i === 0) continue; d = chordDistanceM(pLat, pLng, aLa, aLn); }
+    else { if (i === n - 2) continue; d = chordDistanceM(pLat, pLng, bLa, bLn); }
+    best = Math.min(best, d - halfM);
+  }
+  return best;   // <= 0 means inside
+}
+
+export const expectedCorridors = (dataset, corridors, widthM, whole = true) => {
+  const half = widthM / 2;
+  const inside = (f) => {
+    const [x, y] = f.geometry.coordinates;
+    return corridors.some(v => corridorMargin(y, x, v, half) <= 0);
+  };
+  if (whole) return expectedSelection(dataset, inside);
+  const spatial = dataset.filter(inside).map(f => f.properties.OBJECTID);
+  const set = new Set(spatial);
+  return { spatialIds: set, finalIds: set, outOfAreaIds: new Set() };
+};

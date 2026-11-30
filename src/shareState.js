@@ -3,11 +3,15 @@
 //
 //   ?m=radius&c=45.421500,-75.697200&r=250
 //   ?m=polygon&p=45.42,-75.70;45.42,-75.69;45.43,-75.69
+//   ?m=corridor&w=50&l=45.42,-75.70;45.43,-75.69&l=45.41,-75.71;45.42,-75.72   (w = total width in m; one l= per line;
+//                                                                              add n=0 to leave out whole intersections)
 //   &y=2019&y=2020          years      &t=Angle           types
 //   &s=Fatal                severity   &i=pedestrian      involvement
 //   &x=gid:0002250          excluded locations
 //
 // decodeState() treats the URL as untrusted input: anything malformed is ignored.
+
+import { clampWidth, MAX_CORRIDORS, MAX_VERTICES as MAX_LINE_VERTICES } from "./corridor.js";
 
 const MIN_RADIUS_M = 50, MAX_RADIUS_M = 20000, MAX_VERTICES = 200;
 const FILTER_KEYS = { years: "y", types: "t", severity: "s", involvement: "i" };
@@ -30,6 +34,11 @@ export function encodeState({ boundary, filters, excluded }) {
   } else if (boundary.type === "polygon") {
     q.set("m", "polygon");
     q.set("p", boundary.vertices.map(([la, ln]) => `${fix(la)},${fix(ln)}`).join(";"));
+  } else if (boundary.type === "corridor") {
+    q.set("m", "corridor");
+    q.set("w", String(Math.round(clampWidth(boundary.widthM))));
+    boundary.corridors.forEach(v => q.append("l", v.map(([la, ln]) => `${fix(la)},${fix(ln)}`).join(";")));
+    if (boundary.wholeIntersections === false) q.set("n", "0");
   } else return "";
   const f = filters || emptyFilters();
   Object.entries(FILTER_KEYS).forEach(([k, param]) => (f[k] || []).forEach(v => q.append(param, String(v))));
@@ -59,6 +68,24 @@ export function decodeState(search) {
       vertices.push([la, ln]);
     }
     boundary = { type: "polygon", vertices };
+  } else if (mode === "corridor") {
+    const lines = q.getAll("l");
+    if (lines.length < 1 || lines.length > MAX_CORRIDORS) return null;
+    const corridors = [];
+    for (const line of lines) {
+      const parts = line.split(";").filter(Boolean);
+      if (parts.length < 2 || parts.length > MAX_LINE_VERTICES) return null;
+      const vs = [];
+      for (const part of parts) {
+        const [la, ln] = part.split(",").map(num);
+        if (!validLat(la) || !validLng(ln)) return null;
+        vs.push([la, ln]);
+      }
+      corridors.push(vs);
+    }
+    const w = num(q.get("w"));
+    if (!Number.isFinite(w)) return null;
+    boundary = { type: "corridor", corridors, widthM: clampWidth(w), wholeIntersections: q.get("n") !== "0" };
   } else return null;
 
   const filters = emptyFilters();
@@ -72,5 +99,6 @@ export function describeState(state) {
   const b = state?.boundary;
   if (!b) return "";
   if (b.type === "radius") return `${Math.round(b.radiusKm * 1000)} m around ${b.lat.toFixed(5)}, ${b.lng.toFixed(5)}`;
+  if (b.type === "corridor") return `${b.corridors.length} corridor${b.corridors.length === 1 ? "" : "s"}, ${Math.round(b.widthM)} m wide`;
   return `Polygon · ${b.vertices.length} points`;
 }

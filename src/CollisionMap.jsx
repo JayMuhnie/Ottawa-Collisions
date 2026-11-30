@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { bandShapes } from "./corridor";
 import { OTTAWA_CENTER, SEVERITY_COLORS, severityLabel, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
 export default function CollisionMap({
@@ -7,6 +8,7 @@ export default function CollisionMap({
   showHeatmap, highlightGeoId,
   drawMode, onPolygonComplete, polygon, onPolygonChange, fitRequest,
   outOfAreaIds, highlightIds, theme = "dark",
+  drawKind = "polygon", corridors, corridorWidthM = 50, onCorridorComplete, onCorridorsChange,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -16,6 +18,7 @@ export default function CollisionMap({
   const highlightLayerRef = useRef(null);
   const drawLayerRef = useRef(null);
   const sketchLayerRef = useRef(null);
+  const corridorLayerRef = useRef(null);
 
   const drawModeRef = useRef(drawMode);
   const verticesRef = useRef([]);
@@ -31,6 +34,14 @@ export default function CollisionMap({
   useEffect(() => { onPolygonCompleteRef.current = onPolygonComplete; }, [onPolygonComplete]);
   useEffect(() => { onPolygonChangeRef.current = onPolygonChange; }, [onPolygonChange]);
   useEffect(() => { onMapClickRef.current = onMapClick; }, [onMapClick]);
+  const drawKindRef = useRef(drawKind);
+  const corridorWidthRef = useRef(corridorWidthM);
+  const onCorridorCompleteRef = useRef(onCorridorComplete);
+  const onCorridorsChangeRef = useRef(onCorridorsChange);
+  useEffect(() => { drawKindRef.current = drawKind; }, [drawKind]);
+  useEffect(() => { corridorWidthRef.current = corridorWidthM; }, [corridorWidthM]);
+  useEffect(() => { onCorridorCompleteRef.current = onCorridorComplete; }, [onCorridorComplete]);
+  useEffect(() => { onCorridorsChangeRef.current = onCorridorsChange; }, [onCorridorsChange]);
 
   // ── Init map once ─────────────────────────────────────────────────
   useEffect(() => {
@@ -45,6 +56,12 @@ export default function CollisionMap({
     highlightLayerRef.current = L.layerGroup().addTo(map);
     drawLayerRef.current = L.layerGroup().addTo(map);
     sketchLayerRef.current = L.layerGroup().addTo(map);
+    corridorLayerRef.current = L.layerGroup().addTo(map);
+    // The corridor band is filled in its own pane so overlapping parts (bends, crossing lines) don't darken
+    const bandPane = map.createPane("corridorBand");
+    bandPane.style.zIndex = 380;
+    bandPane.style.opacity = 0.22;
+    bandPane.style.pointerEvents = "none";
 
     map.on("click", (e) => {
       // If a marker popup just fired, ignore this map click entirely
@@ -56,7 +73,7 @@ export default function CollisionMap({
         clickTimerRef.current = setTimeout(() => {
           clickTimerRef.current = null;
           verticesRef.current = [...verticesRef.current, [lat, lng]];
-          refreshSketch(map, sketchLayerRef.current, verticesRef.current, guideLineRef);
+          refreshSketch(map, sketchLayerRef.current, verticesRef.current, guideLineRef, drawKindRef.current, corridorWidthRef.current);
         }, 220);
       }
       // Non-draw mode: single click does nothing — boundary moves on double-click only
@@ -67,6 +84,16 @@ export default function CollisionMap({
       if (drawModeRef.current) {
         // Draw mode: double-click closes the polygon
         if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
+        if (drawKindRef.current === "corridor") {
+          // The double-click itself is the last point of the line
+          const completed = [...verticesRef.current, [e.latlng.lat, e.latlng.lng]];
+          if (completed.length < 2) return;
+          sketchLayerRef.current.clearLayers();
+          guideLineRef.current = null;
+          verticesRef.current = [];
+          onCorridorCompleteRef.current?.(completed);
+          return;
+        }
         const verts = verticesRef.current;
         if (verts.length < 3) return;
         sketchLayerRef.current.clearLayers();
@@ -263,6 +290,68 @@ export default function CollisionMap({
     redrawEdit();
   }, [polygon]); // eslint-disable-line
 
+  // ── Committed corridors: band, centre line and editable handles ──
+  useEffect(() => {
+    const layer = corridorLayerRef.current, map = mapRef.current;
+    if (!layer || !map) return;
+    layer.clearLayers();
+    if (!corridors || corridors.length === 0) return;
+    const work = corridors.map(v => v.map(p => [...p]));
+    const emit = () => onCorridorsChangeRef.current?.(work.map(v => v.map(p => [...p])));
+
+    function redraw() {
+      layer.clearLayers();
+      work.forEach((verts, ci) => {
+        const band = L.layerGroup().addTo(layer);
+        drawBand(band, verts, corridorWidthM);
+        const line = L.polyline(verts, { color: "#f1c40f", weight: 2, dashArray: "6 4", interactive: false }).addTo(layer);
+
+        // midpoints: click to add a bend
+        for (let i = 0; i < verts.length - 1; i++) {
+          const mLat = (verts[i][0] + verts[i + 1][0]) / 2, mLng = (verts[i][1] + verts[i + 1][1]) / 2;
+          const mid = L.circleMarker([mLat, mLng], {
+            radius: 5, fillColor: "#0d0d1a", color: "#f1c40f", weight: 1.5, fillOpacity: 0.9, opacity: 0.6,
+          });
+          mid.on("click", (e) => { L.DomEvent.stopPropagation(e); verts.splice(i + 1, 0, [mLat, mLng]); redraw(); emit(); });
+          mid.on("mouseover", () => mid.setStyle({ opacity: 1, fillOpacity: 1 }));
+          mid.on("mouseout", () => mid.setStyle({ opacity: 0.6, fillOpacity: 0.9 }));
+          mid.bindTooltip("Click to add a bend", { direction: "top", className: "draw-tip" });
+          layer.addLayer(mid);
+        }
+
+        // vertex handles: drag to move, right-click to remove (a line keeps at least 2 points)
+        verts.forEach((v, i) => {
+          const handle = L.marker([v[0], v[1]], {
+            draggable: true,
+            icon: L.divIcon({
+              html: '<div style="width:12px;height:12px;background:#f1c40f;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,0.5);cursor:grab"></div>',
+              iconSize: [12, 12], iconAnchor: [6, 6], className: "",
+            }),
+            zIndexOffset: 500,
+          });
+          handle.on("drag", (e) => {
+            verts[i] = [e.latlng.lat, e.latlng.lng];
+            line.setLatLngs(verts);
+            band.clearLayers();
+            drawBand(band, verts, corridorWidthM);
+          });
+          handle.on("dragend", () => { redraw(); emit(); });
+          handle.on("contextmenu", (e) => {
+            L.DomEvent.stopPropagation(e);
+            if (verts.length <= 2) return;
+            verts.splice(i, 1); redraw(); emit();
+          });
+          handle.on("mousedown", () => map.dragging.disable());
+          handle.on("mouseup", () => map.dragging.enable());
+          handle.bindTooltip(i === 0 ? `Corridor ${ci + 1}` : (verts.length > 2 ? "Drag · right-click to remove" : "Drag to move"),
+            { direction: "top", className: "draw-tip", permanent: i === 0 });
+          layer.addLayer(handle);
+        });
+      });
+    }
+    redraw();
+  }, [corridors, corridorWidthM]); // eslint-disable-line
+
   // ── Leaflet.heat ──────────────────────────────────────────────────
   useEffect(() => {
     if (window.L?.heatLayer) return;
@@ -384,7 +473,7 @@ export default function CollisionMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    [searchLayerRef.current, drawLayerRef.current].forEach(layer => {
+    [searchLayerRef.current, drawLayerRef.current, corridorLayerRef.current].forEach(layer => {
       if (!layer) return;
       if (showHeatmap) map.removeLayer(layer);
       else if (!map.hasLayer(layer)) map.addLayer(layer);
@@ -430,21 +519,39 @@ export default function CollisionMap({
 }
 
 // ── Pure helper: redraw in-progress sketch ────────────────────────────
-function refreshSketch(map, layer, verts, guideLineRef) {
+// Filled band for a corridor (rectangles along each segment, a circle at each bend), in its own pane
+function drawBand(group, verts, widthM) {
+  const { rects, circles } = bandShapes(verts, widthM / 2);
+  const style = { pane: "corridorBand", stroke: false, fillColor: "#f1c40f", fillOpacity: 1, interactive: false };
+  rects.forEach(r => L.polygon(r, style).addTo(group));
+  circles.forEach(c => L.circle(c, { ...style, radius: widthM / 2 }).addTo(group));
+}
+
+function refreshSketch(map, layer, verts, guideLineRef, kind = "polygon", widthM = 50) {
   if (!layer) return;
   layer.eachLayer(l => { if (l !== guideLineRef.current) layer.removeLayer(l); });
   if (verts.length === 0) return;
   if (verts.length >= 2) {
     layer.addLayer(L.polyline(verts, { color: "#f1c40f", weight: 2, dashArray: "5 4", opacity: 0.85 }));
+    if (kind === "corridor") {
+      const band = L.layerGroup();
+      drawBand(band, verts, widthM);
+      layer.addLayer(band);
+    }
   }
   verts.forEach(([lat, lng], i) => {
     const isFirst = i === 0;
+    const isLast = i === verts.length - 1;
     const dot = L.circleMarker([lat, lng], {
       radius: isFirst ? 7 : 5,
       fillColor: isFirst ? "#2ecc71" : "#f1c40f",
       color: "#fff", weight: 1.5, fillOpacity: 1,
     });
-    if (isFirst && verts.length >= 3) {
+    if (kind === "corridor") {
+      if (isLast && verts.length >= 1) {
+        dot.bindTooltip(verts.length === 1 ? "Click along the street" : "Double-click to finish", { permanent: true, direction: "top", className: "draw-tip" });
+      }
+    } else if (isFirst && verts.length >= 3) {
       dot.bindTooltip("Double-click to finish", { permanent: true, direction: "top", className: "draw-tip" });
     }
     layer.addLayer(dot);

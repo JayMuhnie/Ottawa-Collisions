@@ -4,6 +4,7 @@ import {
   pointInPolygon, polygonBbox, mergeFeatures, buildOutOfAreaIds,
   applyFilters, featureKey, featureKeysInLocations, distanceM,
 } from "./utils.js";
+import { pointInCorridors, segmentBboxes, clampWidth } from "./corridor.js";
 
 // Given the records spatially inside the area, also fetch every other record citywide that shares a
 // Geo_ID with one of them. Those extras are flagged out-of-area (returned as an array of featureKeys).
@@ -36,6 +37,27 @@ export async function selectInPolygon(poly) {
   return expandWithSameLocations(spatial);
 }
 
+// Corridors: one or more drawn lines, each `widthM` wide in total. The records are the union over all lines
+// (a record near two lines is counted once). With wholeIntersections on (the default), every other record that
+// shares a location ID with a selected one is pulled in too and flagged out-of-area, as for circles and polygons.
+export async function selectInCorridors(corridors, widthM, { wholeIntersections = true } = {}) {
+  const half = clampWidth(widthM) / 2;
+  const lines = (corridors || []).filter(v => v && v.length >= 2);
+  const boxes = lines.flatMap(v => segmentBboxes(v, half));
+  const byKey = new Map();
+  const BATCH = 6;
+  for (let i = 0; i < boxes.length; i += BATCH) {
+    const results = await Promise.all(boxes.slice(i, i + BATCH)
+      .map(b => fetchCollisionsInBbox(b.minLng, b.minLat, b.maxLng, b.maxLat)));
+    results.flat().forEach(f => byKey.set(featureKey(f), f));
+  }
+  const spatial = [...byKey.values()].filter(f => {
+    const c = f.geometry?.coordinates;
+    return c && pointInCorridors(c[1], c[0], lines, half);
+  });
+  return wholeIntersections ? expandWithSameLocations(spatial) : { features: spatial, outOfAreaIds: [] };
+}
+
 // What the user sees / counts / exports: filters first, then excluded locations removed.
 // `excludedKeys` is a Set of canonical location keys (see ownLocationKey).
 export function visibleCollisions(collisions, filters, excludedKeys) {
@@ -52,12 +74,14 @@ export function makeLatestGuard() {
 }
 
 // Is this record inside the boundary currently drawn on the map?
-// boundary: {type:"radius", lat, lng, radiusKm} | {type:"polygon", vertices:[[lat,lng],...]} | null
+// boundary: {type:"radius", lat, lng, radiusKm} | {type:"polygon", vertices:[[lat,lng],...]} |
+//           {type:"corridor", corridors:[[[lat,lng],...],...], widthM} | null
 export function insideBoundary(feature, boundary) {
   const c = feature?.geometry?.coordinates;
   if (!c || !boundary) return false;
   if (boundary.type === "radius") return distanceM(boundary.lat, boundary.lng, c[1], c[0]) <= boundary.radiusKm * 1000;
   if (boundary.type === "polygon") return pointInPolygon([c[1], c[0]], boundary.vertices);
+  if (boundary.type === "corridor") return pointInCorridors(c[1], c[0], boundary.corridors, clampWidth(boundary.widthM) / 2);
   return false;
 }
 

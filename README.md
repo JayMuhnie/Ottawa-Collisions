@@ -85,3 +85,11 @@ The address bar always holds the current selection, filters and excluded locatio
 - **Narrow windows (under 1100 px):** the statistics panel becomes a slide-over opened with the "Stats" button on the map.
 - **Filters:** Year and Type are dropdowns with checkboxes; selected chips are filled and show a ✕.
 - **Print report:** accent rule under the title, and a footer with the data source and "Page X of Y" (page numbers need a recent Chrome or Edge).
+
+## Corridor selection
+Choose **~ Corridor**, click along a street, and double-click to finish the line (the double-click is the last point). Use **+ Add corridor** for more lines; the records are the union of all lines, so nothing is counted twice. Drag a point to move it, click a midpoint to add a bend, right-click a point to remove it.
+
+- **Width** is the total width (30 / 50 / 100 m or custom, 10 to 500 m); half of it falls on each side of the line.
+- Line ends are cut square where you stop; bends are rounded.
+- **Include the whole intersection** (on by default) also pulls in every record that shares a location ID with a selected one, flagged as outside the area, the same as for circles and polygons.
+- Corridors work with the share link, the settings file, the last-session restore, and the Excel summary. The geometry is in `src/corridor.js` and is tested against an independent great-circle calculation (`tests/corridor.test.js`).

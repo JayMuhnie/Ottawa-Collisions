@@ -15,6 +15,10 @@ export function describeBoundary(boundary) {
     return `Radius ${Math.round(boundary.radiusKm * 1000)} m around ${boundary.lat.toFixed(5)}, ${boundary.lng.toFixed(5)}`;
   }
   if (boundary.type === "polygon") return `Polygon with ${boundary.vertices.length} points`;
+  if (boundary.type === "corridor") {
+    const n = boundary.corridors.length;
+    return `Corridor: ${n} line${n === 1 ? "" : "s"}, ${Math.round(boundary.widthM)} m wide`;
+  }
   return "No area selected";
 }
 
