@@ -110,7 +110,7 @@ const linkBtn = { background: "none", border: "none", color: "var(--accent)", cu
 export default function FilterBar({
   allYears, allTypes, defaultYears = [], severityOptions = DEFAULT_SEVERITY_OPTIONS,
   filters, onFiltersChange,
-  showHeatmap, onHeatmapToggle,
+  showHeatmap, onHeatmapToggle, showCircles = false, onCirclesToggle,
   filteredCount, totalCount,
 }) {
   const S = {
@@ -166,6 +166,7 @@ export default function FilterBar({
       <div style={S.divider} />
 
       <Chip active={showHeatmap} onClick={onHeatmapToggle} title="Show collision density instead of individual dots">Heatmap</Chip>
+      {onCirclesToggle && <Chip active={showCircles} onClick={onCirclesToggle} title="One circle per location, sized by its number of collisions">Circles</Chip>}
 
       {hasFilters && (
         <button onClick={() => onFiltersChange({ years: [], types: [], severity: [], involvement: [] })} style={{

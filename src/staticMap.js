@@ -5,7 +5,8 @@ import { bandShapes, segmentBboxes, clampWidth } from "./corridor.js";
 import { SEVERITY_COLORS, SEVERITY_ORDER, collisionSeverity, getLatLng, OTTAWA_CENTER } from "./utils.js";
 import { featureKey } from "./utils.js";
 import { cartoTileUrls, cleanKey, CARTO_NATIVE_ZOOM } from "./basemap.js";
-import { drawHeat, heatPoints, gradientLut, heatBasisOf } from "./heat.js";
+import { drawHeat, heatPoints, gradientLut, heatBasisOf, heatRadiiPx } from "./heat.js";
+import { locationCircles, circleRadius, sizeLegendCounts, labelFits, REPORT_CIRCLE_PX } from "./circles.js";
 
 export const TILE = 256, MAX_TILE_Z = 16, MAX_VIEW_Z = 17;
 const R = 6371000;
@@ -135,6 +136,67 @@ function drawHeatLegend(ctx, W, H, basis) {
   ctx.textAlign = "left";
 }
 
+export const CIRCLES_LEGEND_TITLE = "Collisions per location";
+const CIRCLE_PX = REPORT_CIRCLE_PX;
+function drawCircles(ctx, features, view, W, H) {
+  const { circles } = locationCircles(features);
+  const maxCount = circles.length ? circles[0].count : 0;
+  // all the circles first (big ones underneath), then every count on top, so a small circle never hides a big one's number
+  const placed = circles.map(c => {
+    const [x, y] = project(c.lat, c.lng, view);
+    return { c, x, y, r: circleRadius(c.count, maxCount, CIRCLE_PX) };
+  }).filter(({ x, y, r }) => !(x < -r || y < -r || x > W + r || y > H + r));
+  placed.forEach(({ c, x, y, r }) => {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.globalAlpha = 0.78; ctx.fillStyle = c.color; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+  });
+  placed.forEach(({ c, x, y, r }) => {
+    if (!labelFits(r, c.count)) return;
+    ctx.font = `bold ${r > 14 ? 11 : 9}px Arial, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.strokeText(String(c.count), x, y + 0.5);
+    ctx.fillStyle = "#111111"; ctx.fillText(String(c.count), x, y + 0.5);
+    ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  });
+  drawCirclesLegend(ctx, W, H, circles, maxCount);
+}
+function drawCirclesLegend(ctx, W, H, circles, maxCount) {
+  if (!circles.length) return;
+  const sizes = sizeLegendCounts(maxCount).map(n => ({ n, r: circleRadius(n, maxCount, CIRCLE_PX) }));
+  const sevs = SEV_KEYS.filter(k => circles.some(c => c.sev === k));
+  ctx.font = "9px Arial, sans-serif";
+  const note1 = "Circle area = collisions at the location", note2 = "Colour = most serious collision there";
+  const sizesW = sizes.reduce((s, z) => s + z.r * 2 + 8, 0);
+  const textW = Math.max(ctx.measureText(CIRCLES_LEGEND_TITLE).width, ctx.measureText(note1).width, ctx.measureText(note2).width, ...sevs.map(k => ctx.measureText(k).width + 14), sizesW);
+  const w = textW + 12;
+  const rowH = Math.max(...sizes.map(z => z.r)) * 2 + 11;
+  const h = 14 + rowH + 11 + sevs.length * 11 + 14;
+  const lx = 8, ly = H - h - 8;
+  ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.fillRect(lx, ly, w, h);
+  ctx.lineWidth = 0.5; ctx.strokeStyle = "#bbbbbb"; ctx.strokeRect(lx, ly, w, h);
+  ctx.fillStyle = "#222222"; ctx.textAlign = "left"; ctx.font = "9px Arial, sans-serif";
+  ctx.fillText(CIRCLES_LEGEND_TITLE, lx + 6, ly + 11);
+  let x = lx + 6;
+  const baseY = ly + 14 + rowH - 11;           // bottom of the circles
+  sizes.forEach(z => {
+    ctx.beginPath(); ctx.arc(x + z.r, baseY - z.r, z.r, 0, 2 * Math.PI);
+    ctx.lineWidth = 1; ctx.strokeStyle = "#555555"; ctx.stroke();
+    ctx.fillStyle = "#222222"; ctx.font = "8px Arial, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(String(z.n), x + z.r, baseY + 9);
+    ctx.textAlign = "left";
+    x += z.r * 2 + 8;
+  });
+  let y = ly + 14 + rowH + 6;
+  ctx.font = "8px Arial, sans-serif"; ctx.fillStyle = "#555555"; ctx.fillText(note1, lx + 6, y);
+  y += 11;
+  ctx.font = "9px Arial, sans-serif";
+  sevs.forEach(k => {
+    ctx.beginPath(); ctx.arc(lx + 10, y - 3, 3.2, 0, 2 * Math.PI); ctx.fillStyle = SEVERITY_COLORS[k] || "#95a5a6"; ctx.fill();
+    ctx.fillStyle = "#222222"; ctx.fillText(k, lx + 18, y); y += 11;
+  });
+  ctx.font = "8px Arial, sans-serif"; ctx.fillStyle = "#555555"; ctx.fillText(note2, lx + 6, y + 2);
+}
+
 function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, dpr, mode = "points", heatBasis = "frequency" }) {
   const { width: W, height: H } = view;
   ctx.fillStyle = "#eceef0";
@@ -145,19 +207,20 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
   tiles.labels.forEach(({ img, t }) => { if (img) ctx.drawImage(img, t.dx, t.dy, t.size, t.size); });
   ctx.globalAlpha = 1;
 
-  // ── selection area ──
+  // ── selection area ── (outline only under a heatmap: a yellow tint would read as low heat)
+  const heat = mode === "heat";
   const edge = "#b58900", fill = "#f1c40f";
   if (boundary?.type === "radius") {
     const [cx, cy] = project(boundary.lat, boundary.lng, view);
     const r = (boundary.radiusKm * 1000) / metersPerPixel(boundary.lat, view.zoom);
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-    ctx.globalAlpha = 0.14; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+    if (!heat) { ctx.globalAlpha = 0.14; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1; }
     ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = edge; ctx.stroke(); ctx.setLineDash([]);
   } else if (boundary?.type === "polygon") {
     ctx.beginPath();
     boundary.vertices.forEach(([la, ln], i) => { const [x, y] = project(la, ln, view); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.closePath();
-    ctx.globalAlpha = 0.14; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+    if (!heat) { ctx.globalAlpha = 0.14; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1; }
     ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = edge; ctx.stroke(); ctx.setLineDash([]);
   } else if (boundary?.type === "corridor") {
     // Each band shape is painted solid on its own layer, then the layer is laid on the map once, so
@@ -172,7 +235,7 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
       rects.forEach(rc => { lc.beginPath(); rc.forEach(([la, ln], i) => { const [x, y] = project(la, ln, view); i ? lc.lineTo(x, y) : lc.moveTo(x, y); }); lc.closePath(); lc.fill(); });
       circles.forEach(([la, ln]) => { const [x, y] = project(la, ln, view); lc.beginPath(); lc.arc(x, y, half / metersPerPixel(la, view.zoom), 0, 2 * Math.PI); lc.fill(); });
     });
-    ctx.globalAlpha = 0.3; ctx.drawImage(layer, 0, 0, W, H); ctx.globalAlpha = 1;
+    if (!heat) { ctx.globalAlpha = 0.3; ctx.drawImage(layer, 0, 0, W, H); ctx.globalAlpha = 1; }
     ctx.setLineDash([6, 4]); ctx.lineWidth = 1.3; ctx.strokeStyle = edge;
     boundary.corridors.forEach(v => {
       ctx.beginPath();
@@ -184,13 +247,17 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
 
   // ── heatmap: density of collisions (fatal counts most), instead of dots ──
   if (mode === "heat") {
-    drawHeat(ctx, deps, { points: heatPoints(features, view, project, { basis: heatBasis }), W, H, dpr });
+    const { radius, blur } = heatRadiiPx(metersPerPixel(view.centerLat ?? OTTAWA_CENTER.lat, view.zoom));
+    drawHeat(ctx, deps, { points: heatPoints(features, view, project, { basis: heatBasis, margin: radius + blur }), W, H, dpr, radius, blur });
     drawHeatLegend(ctx, W, H, heatBasisOf(heatBasis));
   }
 
+  // ── circles: one per location, sized by its collisions ──
+  if (mode === "circles") drawCircles(ctx, features, view, W, H);
+
   // ── collisions (the most serious last so they sit on top) ──
   const present = new Set();
-  const dots = mode === "heat" ? [] : features.map(f => {
+  const dots = mode === "heat" || mode === "circles" ? [] : features.map(f => {
     const pos = getLatLng(f);
     if (!pos) return null;
     const sev = collisionSeverity(f.properties || {});
@@ -208,7 +275,7 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
   });
 
   // ── legend (only the severities that appear) ──
-  const items = mode === "heat" ? [] : SEV_KEYS.filter(k => present.has(k));
+  const items = mode === "heat" || mode === "circles" ? [] : SEV_KEYS.filter(k => present.has(k));
   if (items.length) {
     ctx.font = "9px Arial, sans-serif";
     const w = 6 + Math.max(...items.map(k => ctx.measureText(k).width)) + 22, h = 8 + items.length * 12;
@@ -277,5 +344,5 @@ export async function renderStaticMap({ features, boundary, outOfAreaKeys, mode 
   let dataUrl;
   try { dataUrl = canvas.toDataURL("image/png"); }
   catch { tilesUsed = false; canvas = paint({ base: [], labels: [] }); dataUrl = canvas.toDataURL("image/png"); }
-  return { dataUrl, mode, heatBasis: heatBasisOf(heatBasis), width: view.width, height: view.height, zoom: view.zoom, tilesUsed, source: tilesUsed ? source : null, tilesTotal: list.length, tilesLoaded: loaded };
+  return { dataUrl, mode, circles: mode === "circles" ? (({ placed, unplaced, total, circles }) => ({ placed, unplaced, total, locations: circles.length }))(locationCircles(features)) : null, heatBasis: heatBasisOf(heatBasis), width: view.width, height: view.height, zoom: view.zoom, tilesUsed, source: tilesUsed ? source : null, tilesTotal: list.length, tilesLoaded: loaded };
 }

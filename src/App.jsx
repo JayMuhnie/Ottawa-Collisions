@@ -9,6 +9,7 @@ import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corrido
 import ReportPage from "./ReportPage";
 import { Icon } from "./icons";
 import { DEFAULT_HEAT_BASIS, heatGradientCss } from "./heat";
+import { locationCircles, sizeLegendCounts, circleRadius, LIVE_CIRCLE_PX } from "./circles";
 import {
   collisionSeverity, SEVERITY_ORDER, SEVERITY_COLORS,
   fetchDataYears,
@@ -82,6 +83,7 @@ export default function App() {
 
   // Shared UI state
   const [showHeatmap, setShowHeatmap] = useState(false);
+  const [showCircles, setShowCircles] = useState(false);       // one circle per location, sized by its collisions (not with the heatmap)
   const [heatBasis, setHeatBasis] = useState(DEFAULT_HEAT_BASIS);       // frequency | severity
   const [highlightGeoId, setHighlightGeoId] = useState(null);
   const [filters, setFilters] = useState({ years: [], types: [], severity: [], involvement: [] });
@@ -759,7 +761,9 @@ export default function App() {
           filters={filters}
           onFiltersChange={setFilters}
           showHeatmap={showHeatmap}
-          onHeatmapToggle={() => setShowHeatmap(h => !h)}
+          onHeatmapToggle={() => { setShowHeatmap(h => !h); setShowCircles(false); }}
+          showCircles={showCircles}
+          onCirclesToggle={() => { setShowCircles(c => !c); setShowHeatmap(false); }}
           filteredCount={filteredCollisions.length}
           totalCount={collisions.length}
         />
@@ -776,6 +780,7 @@ export default function App() {
             theme={theme}
             radiusKm={radiusKm}
             showHeatmap={showHeatmap}
+            showCircles={showCircles}
             heatBasis={heatBasis}
             highlightGeoId={highlightGeoId}
             drawMode={drawMode}
@@ -800,7 +805,7 @@ export default function App() {
           )}
 
           {/* Dot legend (collapsible) */}
-          {!showHeatmap && !legendOpen && (
+          {!showHeatmap && !showCircles && !legendOpen && (
             <button onClick={() => setLegendOpen(true)} aria-label="Show legend" style={{
               position: "absolute", bottom: 24, left: 12, zIndex: 1000,
               background: "var(--bg-overlay)", border: `1px solid ${border}`, borderRadius: 16,
@@ -811,7 +816,7 @@ export default function App() {
               Legend ▴
             </button>
           )}
-          {!showHeatmap && legendOpen && (
+          {!showHeatmap && !showCircles && legendOpen && (
             <div style={{
               position: "absolute", bottom: 24, left: 12,
               background: "var(--bg-overlay)", border: `1px solid ${border}`,
@@ -848,6 +853,9 @@ export default function App() {
               </div>
             </div>
           )}
+
+          {/* Circles legend */}
+          {showCircles && <CirclesLegend collisions={filteredCollisions} border={border} />}
 
           {/* Heatmap legend */}
           {showHeatmap && (
@@ -961,6 +969,42 @@ export default function App() {
           />
         </aside>
       </div>
+    </div>
+  );
+}
+
+// Key for the live map's circles style: what size and colour mean
+function CirclesLegend({ collisions, border }) {
+  const info = useMemo(() => locationCircles(collisions), [collisions]);
+  const max = info.circles.length ? info.circles[0].count : 0;
+  const present = [...new Set(info.circles.map(c => c.sev))];
+  const sevs = SEVERITY_ORDER.filter(k => present.includes(k));
+  return (
+    <div data-testid="circles-legend" style={{
+      position: "absolute", bottom: 24, left: 12, background: "var(--bg-overlay)", border: `1px solid ${border}`,
+      borderRadius: 8, padding: "10px 14px", fontSize: 11, backdropFilter: "blur(4px)", zIndex: 1000, maxWidth: 190,
+    }}>
+      <div style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.1em", marginBottom: 6 }}>COLLISIONS PER LOCATION</div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 8, marginBottom: 6 }}>
+        {sizeLegendCounts(max).map(n => {
+          const d = circleRadius(n, max, LIVE_CIRCLE_PX) * 2;
+          return (
+            <div key={n} style={{ textAlign: "center" }}>
+              <div style={{ width: d, height: d, borderRadius: "50%", border: "1.5px solid var(--text-dim)", margin: "0 auto" }} />
+              <div style={{ fontSize: 9, color: "var(--text-dim)" }}>{n}</div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ fontSize: 9, color: "var(--text-dim)", marginBottom: 6 }}>Circle area = number of collisions at the location</div>
+      {sevs.map(k => (
+        <div key={k} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 3 }}>
+          <div style={{ width: 9, height: 9, borderRadius: "50%", background: SEVERITY_COLORS[k], flexShrink: 0 }} />
+          <span style={{ color: "var(--text)" }}>{k}</span>
+        </div>
+      ))}
+      <div style={{ fontSize: 9, color: "var(--text-dim)", marginTop: 4 }}>Colour = most serious collision there</div>
+      {info.unplaced > 0 && <div style={{ fontSize: 9, color: "var(--orange)", marginTop: 4 }}>{info.unplaced} without a location not shown</div>}
     </div>
   );
 }

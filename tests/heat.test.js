@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, heatGradientCss, colorizeField, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
-import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES } from "../src/staticMap.js";
+import { heatWeight, featureHeatWeight, heatBasisOf, heatRadiiPx, HEAT_CORE_M, HEAT_BLUR_M, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, heatGradientCss, colorizeField, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
+import { metersPerPixel } from "../src/staticMap.js";
+import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES, CIRCLES_LEGEND_TITLE } from "../src/staticMap.js";
 import { makeFeature, mulberry32, destination } from "./helpers/dataset.js";
 
 describe("heat basis", () => {
@@ -22,10 +23,6 @@ describe("heat basis", () => {
     expect(heatWeight("Fatal", "severity") / heatWeight("Property Damage Only", "severity")).toBeCloseTo(100);
     expect(heatWeight("Minor/Minimal Injury", "severity") / heatWeight("Property Damage Only", "severity")).toBeCloseTo(10);
   });
-  it("heatMinOpacity is low in severity mode so light collisions stay light", () => {
-    expect(heatMinOpacity("severity")).toBeLessThan(heatMinOpacity("frequency"));
-    expect(heatMinOpacity("severity")).toBeLessThanOrEqual(0.01);
-  });
   it("heatPoints carries the basis through to each point's weight", () => {
     const view = { w: 100, h: 100 }, project = () => [10, 10];
     const fat = makeFeature(1, 45.4, -75.7, { Classification_Of_Accident: "01 - Fatal injury", Max_Injury: "Fatal" });
@@ -37,24 +34,22 @@ describe("heat basis", () => {
   });
 });
 
-describe("heatPeak (what the live heatmap treats as full red)", () => {
-  const at = (n, lat = 45.42, lng = -75.7, w = 0.3) => Array.from({ length: n }, () => [lat, lng, w]);
-  it("is the largest total weight in one ~25 m cell", () => {
-    expect(heatPeak(at(4))).toBeCloseTo(1.2);
-    expect(heatPeak([...at(4), ...at(9, 45.43, -75.7)])).toBeCloseTo(2.7);       // a busier cell elsewhere sets it
+describe("blob size is set on the ground, not on the screen", () => {
+  it("shrinks in pixels as you zoom out and grows as you zoom in, so it always reaches the same distance", () => {
+    [0.3, 1, 2, 5].forEach(mpp => {
+      const { radius, blur } = heatRadiiPx(mpp);
+      expect(radius * mpp).toBeCloseTo(HEAT_CORE_M, 5);
+      expect(blur * mpp).toBeCloseTo(HEAT_BLUR_M, 5);
+    });
   });
-  it("collisions far apart do not add up", () => {
-    expect(heatPeak([[45.42, -75.7, 1], [45.43, -75.7, 1], [45.42, -75.71, 1]])).toBe(1);
+  it("is the same ground size on the live map (zoom 16, 1.7 m per pixel) and the report map (1.9 m per pixel), give or take a little", () => {
+    const a = heatRadiiPx(1.7), b = heatRadiiPx(1.9);
+    expect(Math.abs(a.radius * 1.7 - b.radius * 1.9)).toBeLessThan(0.01);
   });
-  it("collisions a few metres apart do add up", () => {
-    expect(heatPeak([[45.42, -75.7, 1], [45.420005, -75.7, 1], [45.42, -75.700005, 1]])).toBe(3);
-  });
-  it("is 0 for no points", () => expect(heatPeak([])).toBe(0));
-  it("a 4-collision and a 12-collision intersection do not both reach full strength", () => {
-    const pts = [...at(4), ...at(12, 45.43, -75.7)];
-    const max = heatPeak(pts);
-    expect(0.3 * 4 / max).toBeLessThan(0.5);
-    expect(0.3 * 12 / max).toBeCloseTo(1);
+  it("never goes below a few pixels or above a cap, whatever the zoom", () => {
+    expect(heatRadiiPx(100).radius).toBeGreaterThanOrEqual(3);
+    expect(heatRadiiPx(100).blur).toBeGreaterThan(0);
+    expect(heatRadiiPx(0.001).radius).toBeLessThanOrEqual(70);
   });
 });
 
@@ -147,15 +142,15 @@ describe("points to stamp", () => {
 });
 
 function fakeDeps() {
-  const calls = { put: [], drawImage: 0, putImageData: 0, getImageData: 0, alphas: [], fillText: [], fillRect: 0, arc: 0 };
+  const calls = { order: [], arcR: [], put: [], drawImage: 0, putImageData: 0, getImageData: 0, alphas: [], fillText: [], fillRect: 0, arc: 0 };
   const ctx = (w, h) => new Proxy({}, {
     get: (_, k) => {
       if (k === "getImageData") return (x, y, iw, ih) => { calls.getImageData++; const d = new Uint8ClampedArray(iw * ih * 4); if (iw === ih) for (let i = 3; i < d.length; i += 4) d[i] = 255; return { data: d }; };   // square = the blob stamp: fully solid
       if (k === "putImageData") return (img) => { calls.putImageData++; calls.put.push(Uint8ClampedArray.from(img.data)); };
       if (k === "drawImage") return () => { calls.drawImage++; };
-      if (k === "arc") return () => { calls.arc++; };
+      if (k === "arc") return (x, y, rr) => { calls.arc++; calls.arcR.push(rr); calls.order.push("arc"); };
       if (k === "fillRect") return () => { calls.fillRect++; };
-      if (k === "fillText") return (t) => { calls.fillText.push(t); };
+      if (k === "fillText") return (t) => { calls.fillText.push(t); calls.order.push("text:" + t); };
       if (k === "measureText") return (t) => ({ width: String(t).length * 5 });
       return () => {};
     },
@@ -239,11 +234,66 @@ describe("report map in heat mode", () => {
     expect(Buffer.compare(Buffer.from(fq), Buffer.from(sv))).not.toBe(0);
     expect(Buffer.compare(Buffer.from(fq), Buffer.from(await put("frequency")))).toBe(0);   // and it is repeatable
   });
+  it("the report's blob reaches the same distance on the ground whatever the zoom of the picture", async () => {
+    const run = async (radiusKm) => { const deps = fakeDeps(); const r = await renderStaticMap({ features, boundary: { type: "radius", lat: 45.42, lng: -75.7, radiusKm }, mode: "heat", deps, cartoKey: null }); return { r, deps }; };
+    for (const km of [0.15, 0.25]) {
+      const { r, deps } = await run(km);
+      const mpp = metersPerPixel(45.42, r.zoom);
+      const stampArc = deps.calls.arcR.find(v => Math.abs(v / 2 * mpp - HEAT_CORE_M) < 0.5);   // dpr 2
+      expect(stampArc, `radius ${km} km, zoom ${r.zoom}`).toBeTruthy();
+    }
+  });
   it("points mode is unchanged and does no heat work", async () => {
     const deps = fakeDeps();
     const r = await renderStaticMap({ features, boundary, deps, cartoKey: null });
     expect(r.mode).toBe("points");
     expect(deps.calls.getImageData).toBe(0);
     expect(deps.calls.arc).toBeGreaterThanOrEqual(80);
+  });
+});
+
+describe("report map: circles style and the heat outline", () => {
+  const boundary = { type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.25 };
+  const mk = (id, geo, n, extra = {}, lat = 45.42, lng = -75.7) => Array.from({ length: n }, (_, i) => makeFeature(id + i, lat + i * 1e-6, lng, { Geo_ID: geo, Location: `S${geo} ST @ T ST (${geo})`, ...extra }));
+  const feats = [...mk(1, "0001", 9), ...mk(20, "0002", 3, { Classification_Of_Accident: "01 - Fatal injury", Max_Injury: "Fatal" }, 45.4215), ...mk(40, "0003", 1, {}, 45.419)];
+  it("draws the key, the counts, and no heat", async () => {
+    const deps = fakeDeps();
+    const r = await renderStaticMap({ features: feats, boundary, mode: "circles", deps, cartoKey: null });
+    expect(r.mode).toBe("circles");
+    expect(deps.calls.fillText).toContain(CIRCLES_LEGEND_TITLE);
+    expect(deps.calls.fillText).toContain("9");                    // the 9-collision location's label
+    expect(deps.calls.fillText).toContain("3");
+    expect(deps.calls.fillText).toContain("Fatal");                // the colour key names what is there
+    expect(deps.calls.fillText).not.toContain("Low");
+    expect(deps.calls.getImageData).toBe(0);                       // no heat work
+    expect(r.circles).toEqual({ placed: 13, unplaced: 0, total: 13, locations: 3 });
+  });
+  it("every count is drawn after every circle, so a small circle cannot hide a big one's number", async () => {
+    const deps = fakeDeps();
+    await renderStaticMap({ features: feats, boundary, mode: "circles", deps, cartoKey: null });
+    const o = deps.calls.order;
+    const firstLabel = o.indexOf("text:9"), legend = o.indexOf("text:" + CIRCLES_LEGEND_TITLE);
+    expect(firstLabel).toBeGreaterThan(-1); expect(legend).toBeGreaterThan(firstLabel);
+    expect(o.slice(firstLabel, legend)).not.toContain("arc");
+  });
+  it("one circle per location, not per collision", async () => {
+    const circ = fakeDeps(), pts = fakeDeps();
+    await renderStaticMap({ features: feats, boundary, mode: "circles", deps: circ, cartoKey: null });
+    await renderStaticMap({ features: feats, boundary, mode: "points", deps: pts, cartoKey: null });
+    expect(pts.calls.arc - circ.calls.arc).toBeGreaterThan(5);     // 13 dots vs 3 circles (plus the key's swatches)
+  });
+  it("tells how many collisions could not be placed", async () => {
+    const lost = makeFeature(900, 45.5, -75.6, {});
+    const r = await renderStaticMap({ features: [...feats, lost], boundary, mode: "circles", deps: fakeDeps(), cartoKey: null });
+    expect(r.circles.unplaced).toBe(1);
+  });
+  it("other styles report no circles", async () => {
+    expect((await renderStaticMap({ features: feats, boundary, mode: "heat", deps: fakeDeps(), cartoKey: null })).circles).toBe(null);
+  });
+  it("heat style has no yellow tint over the selection area (only the dashed outline), the others do", async () => {
+    const tint = async (mode) => { const deps = fakeDeps(); await renderStaticMap({ features: feats, boundary, mode, deps, cartoKey: null }); return deps.calls.alphas.filter(a => a === 0.14).length; };
+    expect(await tint("heat")).toBe(0);
+    expect(await tint("points")).toBe(1);
+    expect(await tint("circles")).toBe(1);
   });
 });

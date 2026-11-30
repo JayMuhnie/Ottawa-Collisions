@@ -2,14 +2,16 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
 import { iconSvgString, iconWidth } from "./icons";
-import { heatWeight, heatMinOpacity, heatPeak, HEAT_GRADIENT } from "./heat";
+import { heatWeight } from "./heat";
+import { createHeatLayer } from "./HeatCanvasLayer";
+import { locationCircles, circleRadius, labelFits, LIVE_CIRCLE_PX } from "./circles";
 import { circleBounds } from "./selection";
 import { cartoLeafletUrls, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
 export default function CollisionMap({
   collisions, onMapClick, searchMarker, radiusKm,
-  showHeatmap, heatBasis, highlightGeoId,
+  showHeatmap, showCircles, heatBasis, highlightGeoId,
   drawMode, onPolygonComplete, polygon, onPolygonChange, fitRequest,
   outOfAreaIds, highlightIds, theme = "dark",
   drawKind = "polygon", corridors, corridorWidthM = 50, onCorridorComplete, onCorridorsChange,
@@ -375,40 +377,47 @@ export default function CollisionMap({
     redraw();
   }, [corridors, corridorWidthM]); // eslint-disable-line
 
-  // ── Leaflet.heat ──────────────────────────────────────────────────
-  useEffect(() => {
-    if (window.L?.heatLayer) return;
-    const s = document.createElement("script");
-    s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js";
-    document.head.appendChild(s);
-  }, []);
-
   // ── Collision markers / heatmap ───────────────────────────────────
   useEffect(() => {
     if (!layerGroupRef.current || !mapRef.current) return;
     layerGroupRef.current.clearLayers();
     if (heatLayerRef.current) { mapRef.current.removeLayer(heatLayerRef.current); heatLayerRef.current = null; }
 
-    let cancelled = false;
     if (showHeatmap) {
       const pts = [];
       collisions.forEach(f => {
         const pos = getLatLng(f);
         if (!pos) return;
         const sev = collisionSeverity(f.properties || {});
-        pts.push([pos.lat, pos.lng, heatWeight(sev, heatBasis)]);
+        pts.push({ lat: pos.lat, lng: pos.lng, w: heatWeight(sev, heatBasis) });
       });
-      const buildHeat = () => {
-        if (cancelled || heatLayerRef.current) return;       // a newer run has taken over, or it is already built
-        if (window.L?.heatLayer && pts.length > 0) {
-          heatLayerRef.current = window.L.heatLayer(pts, {
-            radius: 22, blur: 18, maxZoom: 17, minOpacity: heatMinOpacity(heatBasis), max: Math.max(heatPeak(pts), 0.01),
-            gradient: HEAT_GRADIENT,
-          }).addTo(mapRef.current);
-        }
-      };
-      buildHeat();
-      if (!heatLayerRef.current) setTimeout(buildHeat, 1000);       // the heat library may still be loading
+      if (pts.length > 0) heatLayerRef.current = createHeatLayer(() => pts).addTo(mapRef.current);
+    } else if (showCircles) {
+      // one circle per location, sized by its number of collisions, coloured by its worst severity
+      const { circles } = locationCircles(collisions);
+      const maxCount = circles.length ? circles[0].count : 0;
+      const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      circles.forEach(c => {
+        const r = circleRadius(c.count, maxCount, LIVE_CIRCLE_PX);
+        const d = Math.round(r * 2);
+        const label = labelFits(r, c.count) ? c.count : "";
+        const marker = L.marker([c.lat, c.lng], {
+          icon: L.divIcon({
+            html: `<div style="width:${d}px;height:${d}px;border-radius:50%;background:${c.color};opacity:0.8;border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:700 11px Arial,sans-serif;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff">${label}</div>`,
+            iconSize: [d, d], iconAnchor: [d / 2, d / 2], className: "location-circle",
+          }),
+          keyboard: false,
+        });
+        marker.bindPopup(`
+          <div style="font-family:'Franklin Gothic Book','Franklin Gothic Medium','ITC Franklin Gothic','Arial Narrow',Arial,sans-serif;font-size:12px;min-width:180px;line-height:1.8">
+            <div style="font-weight:700;font-size:13px;margin-bottom:2px">${esc(c.name)}</div>
+            <div>${c.count} collision${c.count === 1 ? "" : "s"}</div>
+            <div style="color:${c.color};font-weight:700">Most serious: ${esc(c.sev)}</div>
+          </div>
+        `);
+        marker.on("click", () => { markerClickedRef.current = true; });
+        layerGroupRef.current.addLayer(marker);
+      });
     } else {
       collisions.forEach((feature) => {
         const pos = getLatLng(feature);
@@ -473,8 +482,7 @@ export default function CollisionMap({
         layerGroupRef.current.addLayer(marker);
       });
     }
-    return () => { cancelled = true; };
-  }, [collisions, showHeatmap, heatBasis, outOfAreaIds]);
+  }, [collisions, showHeatmap, showCircles, heatBasis, outOfAreaIds]);
 
   // ── Highlight repeat location ─────────────────────────────────────
   useEffect(() => {

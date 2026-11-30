@@ -75,9 +75,10 @@ describe("report header tiles and map style option", () => {
     expect(html).not.toContain(">Ped<");
     expect(html).not.toContain(">Cyc<");
   });
-  it("offers Heatmap and Points, with Heatmap chosen to start with", () => {
+  it("offers Heatmap, Circles and Points, with Heatmap chosen to start with", () => {
     expect(html).toMatch(/data-map-style="heat"[^>]*>Heatmap</);
     expect(html).toMatch(/data-map-style="points"[^>]*>Points</);
+    expect(html).toMatch(/data-map-style="circles"[^>]*>Circles</);
     expect(html).toMatch(/aria-checked="true"[^>]*data-map-style="heat"|data-map-style="heat"[^>]*aria-checked="true"|aria-checked="true"[^>]*title="[^"]*"[^>]*data-map-style="heat"/);
     expect(html).toMatch(/aria-checked="false"[^>]*(title="[^"]*")?[^>]*data-map-style="points"/);
   });
@@ -96,6 +97,7 @@ describe("map style is remembered between visits", () => {
   it("nothing saved: heatmap", () => expect(checked(null)).toEqual(["heat"]));
   it("saved heat: heatmap", () => expect(checked("heat")).toEqual(["heat"]));
   it("saved points: points", () => expect(checked("points")).toEqual(["points"]));
+  it("saved circles: circles", () => expect(checked("circles")).toEqual(["circles"]));
   it("anything else saved: heatmap", () => expect(checked("banana")).toEqual(["heat"]));
 });
 

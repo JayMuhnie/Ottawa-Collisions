@@ -140,3 +140,9 @@ Severity everywhere in the app (map colours, filter, legend, Stats, Collision Pa
 - `Max_Injury` is read by its words ("Major", "03 - Major", "MAJOR INJURY"). A bare number is not guessed at. If values can't be read, or the column is missing, the Collision Patterns tab says so and lists them.
 - Old shared links with the severity "Non-fatal Injury" open as Major + Minor/Minimal (+ level unknown).
 - Tests: `tests/severity.test.jsx`.
+
+### Heatmap on both maps, and Circles
+
+The live map's heatmap and the report's heatmap are drawn by the same code (`drawHeat` in `src/heat.js`; the live map lays it on a canvas with `src/HeatCanvasLayer.js`, which replaced the leaflet-heat add-on and its CDN download). Each collision's blob reaches about 35 m on the ground (`HEAT_CORE_M` 20 m + `HEAT_BLUR_M` 15 m), whatever the zoom, so the two maps look alike at the same scale. Blobs are added up as decimals and the busiest spot is always the top colour, at any zoom. Under a heatmap the report map shows only the dashed outline of the selection area (no yellow tint, which read as low heat).
+
+**Circles** (live map chip, and the report's Heatmap / Circles / Points choice) draws one circle per location (`src/circles.js`). Circle AREA is proportional to the number of collisions at the location, and its colour is the most serious collision there. Locations are the same groups the Locations tab and the report tables use (`getAllLocations`, including the 30 m nearby-match rule), so a circle's number always equals that location's count in the tables. Collisions that belong to no location and are not near one cannot be placed; the report caption and the live key say how many. Circles are not weighted by severity and are not affected by the Heatmap's By frequency / By severity switch. Tests: `tests/circles.test.js`, `tests/heat.test.js`.

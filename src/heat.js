@@ -3,8 +3,8 @@
 // What the heat is made of (the "basis"):
 //   frequency: every collision counts the same, so the map shows where collisions are concentrated (the default);
 //   severity:  each collision counts by an equivalent-property-damage-only (EPDO) factor, so serious ones count more.
-// The report map draws the heat on a canvas itself (the same method leaflet-heat uses): every collision stamps a
-// soft blob, the blobs add up, and the total is turned into colour with the gradient below.
+// Both maps draw the heat on a canvas the same way: every collision stamps a soft blob, the blobs are added up as
+// decimals, and the total is turned into colour with the gradient below.
 
 import { collisionSeverity } from "./utils.js";
 
@@ -12,8 +12,15 @@ import { collisionSeverity } from "./utils.js";
 // is darker and redder. (The earlier blue low end looked like "nothing" and blended into the blue-grey roads.)
 export const HEAT_GRADIENT = { 0: "#ffffb2", 0.25: "#fed976", 0.5: "#fd8d3c", 0.75: "#e31a1c", 1.0: "#b10026" };
 export const heatGradientCss = (stops = HEAT_GRADIENT) => `linear-gradient(to right, ${Object.keys(stops).map(Number).sort((a, b) => a - b).map((k) => stops[k]).join(", ")})`;
-export const HEAT_RADIUS = 16;     // px, report map
-export const HEAT_BLUR = 14;       // px, report map
+export const HEAT_RADIUS = 16;     // px, used only when no map scale is given
+export const HEAT_BLUR = 14;       // px, used only when no map scale is given
+// The size of one collision's blob is set on the ground, not on the screen, so the live map (at any zoom) and the report
+// map show the same thing: a collision "reaches" about 35 m, which is an intersection and its approaches.
+export const HEAT_CORE_M = 20, HEAT_BLUR_M = 15;
+export const heatRadiiPx = (metersPerPx, { min = 3, max = 70 } = {}) => ({
+  radius: Math.max(min, Math.min(max, HEAT_CORE_M / metersPerPx)),
+  blur: Math.max(min * 0.7, Math.min(max * 0.75, HEAT_BLUR_M / metersPerPx)),
+});
 
 export const HEAT_BASES = ["frequency", "severity"];
 export const DEFAULT_HEAT_BASIS = "frequency";
@@ -39,23 +46,6 @@ export function heatWeight(sev, basis) {
   return Math.min(1, Math.max(MIN_STRENGTH, epdoFactor(sev) / 100));
 }
 export const featureHeatWeight = (f, basis) => heatWeight(collisionSeverity((f && f.properties) || {}), basis);
-// leaflet-heat's floor for a blob's opacity: low in severity mode, so light collisions stay light
-// The heat library paints solid red wherever the summed weights reach its `max` (1 by default), so with every collision at
-// a fraction of that, any spot with a few collisions went red and busy and quiet intersections looked alike. This finds the
-// largest total weight within one ~25 m cell, to use as `max`, so red means the busiest spot of the area shown.
-export function heatPeak(points, cellM = 25) {
-  const cells = new Map();
-  let peak = 0;
-  for (const [lat, lng, w] of points) {
-    const dLat = cellM / 111320, dLng = cellM / (111320 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
-    const k = `${Math.floor(lat / dLat)}:${Math.floor(lng / dLng)}`;
-    const v = (cells.get(k) || 0) + w;
-    cells.set(k, v);
-    if (v > peak) peak = v;
-  }
-  return peak;
-}
-export const heatMinOpacity = (basis) => (heatBasisOf(basis) === "severity" ? MIN_STRENGTH : 0.05);
 
 const hexToRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 

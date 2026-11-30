@@ -316,9 +316,9 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   const [mapOn, setMapOn] = useState(() => {
     try { return localStorage.getItem("ottawa-collisions-report-map") !== "off"; } catch { return true; }
   });
-  // Heatmap (default) or the individual collisions as dots
+  // Heatmap (default), one circle per location sized by its collisions, or the individual collisions as dots
   const [mapStyle, setMapStyle] = useState(() => {
-    try { return localStorage.getItem("ottawa-collisions-report-map-style") === "points" ? "points" : "heat"; } catch { return "heat"; }
+    try { const v = localStorage.getItem("ottawa-collisions-report-map-style"); return v === "points" || v === "circles" ? v : "heat"; } catch { return "heat"; }
   });
   useEffect(() => {
     try { localStorage.setItem("ottawa-collisions-report-map-style", mapStyle); } catch { /* ignore */ }
@@ -456,7 +456,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         </label>
         {mapOn && (
           <span role="radiogroup" aria-label="Map style" style={{ display: "inline-flex", border: "1px solid var(--r-btn-line)", borderRadius: 6, overflow: "hidden" }}>
-            {[["heat", "Heatmap", "Show where collisions are concentrated (fatal and major count most)"], ["points", "Points", "Show each collision as a dot coloured by severity"]].map(([id, label, tip]) => (
+            {[["heat", "Heatmap", "Show where collisions are concentrated"], ["circles", "Circles", "One circle per location, its area showing how many collisions happened there"], ["points", "Points", "Show each collision as a dot coloured by severity"]].map(([id, label, tip]) => (
               <button key={id} role="radio" aria-checked={mapStyle === id} title={tip} data-map-style={id} onClick={() => setMapStyle(id)} style={{
                 border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
                 background: mapStyle === id ? "#0078C8" : "var(--r-btn)", color: mapStyle === id ? "#fff" : "var(--r-muted)", fontWeight: mapStyle === id ? 600 : 400,
@@ -539,14 +539,16 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             </h2>
             {map.image ? (
               <>
-                <img className="report-map" src={map.image.dataUrl} alt={map.image.mode === "heat" ? "Heatmap of collisions in the selection area" : "Map of the selection area with collisions coloured by severity"}
+                <img className="report-map" src={map.image.dataUrl} alt={map.image.mode === "heat" ? "Heatmap of collisions in the selection area" : map.image.mode === "circles" ? "Map of the selection area with a circle at each location, sized by its number of collisions" : "Map of the selection area with collisions coloured by severity"}
                   style={{ display: "block", width: "100%", height: "auto", border: "1px solid var(--r-border)" }} />
                 <div style={{ fontSize: 10, color: "var(--r-dim)", marginTop: 6 }}>
                   {map.image.mode === "heat"
                     ? (map.image.heatBasis === "severity"
                         ? `Heatmap of collision density, weighted by severity: fatal and major count ${EPDO_FACTORS["Fatal"]}, minor ${EPDO_FACTORS["Minor/Minimal Injury"]}, property damage only ${EPDO_FACTORS["Property Damage Only"]}. Colours are relative to this area: red is its highest-scoring spot`
                         : "Heatmap by collision frequency (a count of collisions; severity is not considered). Colours are relative to this area: red is its busiest spot")
-                    : "Collisions are coloured by severity"}{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
+                    : map.image.mode === "circles"
+                      ? `One circle per location: its area shows the number of collisions there, and its colour the most serious collision there${map.image.circles?.unplaced ? `. ${map.image.circles.unplaced} collision${map.image.circles.unplaced === 1 ? " has" : "s have"} no location and ${map.image.circles.unplaced === 1 ? "is" : "are"} not shown` : ""}`
+                      : "Collisions are coloured by severity"}{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
                   {!map.image.tilesUsed && " The basemap could not be loaded, so only the collisions and selection area are shown."}
                 </div>
               </>
