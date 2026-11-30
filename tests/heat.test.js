@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
+import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
 import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES } from "../src/staticMap.js";
 import { makeFeature, mulberry32, destination } from "./helpers/dataset.js";
 
@@ -34,6 +34,27 @@ describe("heat basis", () => {
     const sv = heatPoints([fat, pdo], view, project, { basis: "severity" }).map((p) => p.w);
     expect(fq[0]).toBe(fq[1]);
     expect(sv[0]).toBeGreaterThan(sv[1] * 50);
+  });
+});
+
+describe("heatPeak (what the live heatmap treats as full red)", () => {
+  const at = (n, lat = 45.42, lng = -75.7, w = 0.3) => Array.from({ length: n }, () => [lat, lng, w]);
+  it("is the largest total weight in one ~25 m cell", () => {
+    expect(heatPeak(at(4))).toBeCloseTo(1.2);
+    expect(heatPeak([...at(4), ...at(9, 45.43, -75.7)])).toBeCloseTo(2.7);       // a busier cell elsewhere sets it
+  });
+  it("collisions far apart do not add up", () => {
+    expect(heatPeak([[45.42, -75.7, 1], [45.43, -75.7, 1], [45.42, -75.71, 1]])).toBe(1);
+  });
+  it("collisions a few metres apart do add up", () => {
+    expect(heatPeak([[45.42, -75.7, 1], [45.420005, -75.7, 1], [45.42, -75.700005, 1]])).toBe(3);
+  });
+  it("is 0 for no points", () => expect(heatPeak([])).toBe(0));
+  it("a 4-collision and a 12-collision intersection do not both reach full strength", () => {
+    const pts = [...at(4), ...at(12, 45.43, -75.7)];
+    const max = heatPeak(pts);
+    expect(0.3 * 4 / max).toBeLessThan(0.5);
+    expect(0.3 * 12 / max).toBeCloseTo(1);
   });
 });
 

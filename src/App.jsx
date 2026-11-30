@@ -863,7 +863,7 @@ export default function App() {
                 <span>Low</span><span>High</span>
               </div>
               <div role="radiogroup" aria-label="Heatmap basis" style={{ display: "flex", marginTop: 8, border: "1px solid var(--border)", borderRadius: 5, overflow: "hidden" }}>
-                {[["frequency", "Collisions", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "Severity-weighted", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
+                {[["frequency", "By frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
                   <button key={id} role="radio" aria-checked={heatBasis === id} data-heat-basis={id} title={tip} onClick={() => setHeatBasis(id)} style={{
                     flex: 1, border: "none", padding: "3px 7px", fontSize: 10, cursor: "pointer", whiteSpace: "nowrap",
                     background: heatBasis === id ? "var(--accent, #0078C8)" : "transparent", color: heatBasis === id ? "#fff" : "var(--text-dim)",
@@ -871,7 +871,7 @@ export default function App() {
                 ))}
               </div>
               <div style={{ marginTop: 6, fontSize: 9, color: "var(--text-dim)", maxWidth: 150 }}>
-                {heatBasis === "severity" ? "Fatal and major count 100, minor 10, property damage only 1" : "Every collision counts the same"}
+                {heatBasis === "severity" ? "Weighted by severity: fatal and major count 100, minor 10, property damage only 1. Red = highest score in view" : "By collision frequency: every collision counts the same. Red = most collisions in view"}
               </div>
             </div>
           )}

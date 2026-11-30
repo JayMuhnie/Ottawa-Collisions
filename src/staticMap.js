@@ -108,7 +108,7 @@ function defaultDeps() {
 
 // Small key for the heatmap: the colour ramp from low to high
 export const HEAT_LEGEND_TITLE = "Collision density";
-export const HEAT_LEGEND_NOTES = { frequency: "every collision counts the same", severity: "weighted by severity" };
+export const HEAT_LEGEND_NOTES = { frequency: "by collision frequency (count)", severity: "weighted by severity (EPDO)" };
 export const HEAT_LEGEND_NOTE = HEAT_LEGEND_NOTES.frequency;
 function drawHeatLegend(ctx, W, H, basis) {
   const note = HEAT_LEGEND_NOTES[basis] || HEAT_LEGEND_NOTE;

@@ -466,7 +466,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         )}
         {mapOn && mapStyle === "heat" && (
           <span role="radiogroup" aria-label="Heatmap basis" style={{ display: "inline-flex", border: "1px solid var(--r-btn-line)", borderRadius: 6, overflow: "hidden" }}>
-            {[["frequency", "Collisions", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "Severity-weighted", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
+            {[["frequency", "By frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
               <button key={id} role="radio" aria-checked={heatBasis === id} title={tip} data-heat-basis={id} onClick={() => setHeatBasis(id)} style={{
                 border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
                 background: heatBasis === id ? "#0078C8" : "var(--r-btn)", color: heatBasis === id ? "#fff" : "var(--r-muted)", fontWeight: heatBasis === id ? 600 : 400,
@@ -545,7 +545,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
                   {map.image.mode === "heat"
                     ? (map.image.heatBasis === "severity"
                         ? `Heatmap of collision density, weighted by severity: fatal and major count ${EPDO_FACTORS["Fatal"]}, minor ${EPDO_FACTORS["Minor/Minimal Injury"]}, property damage only ${EPDO_FACTORS["Property Damage Only"]}. Colours are relative to this area: red is its highest-scoring spot`
-                        : "Heatmap of collision density; every collision counts the same. Colours are relative to this area: red is its busiest spot")
+                        : "Heatmap by collision frequency (a count of collisions; severity is not considered). Colours are relative to this area: red is its busiest spot")
                     : "Collisions are coloured by severity"}{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
                   {!map.image.tilesUsed && " The basemap could not be loaded, so only the collisions and selection area are shown."}
                 </div>

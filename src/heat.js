@@ -37,6 +37,21 @@ export function heatWeight(sev, basis) {
 }
 export const featureHeatWeight = (f, basis) => heatWeight(collisionSeverity((f && f.properties) || {}), basis);
 // leaflet-heat's floor for a blob's opacity: low in severity mode, so light collisions stay light
+// The heat library paints solid red wherever the summed weights reach its `max` (1 by default), so with every collision at
+// a fraction of that, any spot with a few collisions went red and busy and quiet intersections looked alike. This finds the
+// largest total weight within one ~25 m cell, to use as `max`, so red means the busiest spot of the area shown.
+export function heatPeak(points, cellM = 25) {
+  const cells = new Map();
+  let peak = 0;
+  for (const [lat, lng, w] of points) {
+    const dLat = cellM / 111320, dLng = cellM / (111320 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
+    const k = `${Math.floor(lat / dLat)}:${Math.floor(lng / dLng)}`;
+    const v = (cells.get(k) || 0) + w;
+    cells.set(k, v);
+    if (v > peak) peak = v;
+  }
+  return peak;
+}
 export const heatMinOpacity = (basis) => (heatBasisOf(basis) === "severity" ? MIN_STRENGTH : 0.05);
 
 const hexToRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

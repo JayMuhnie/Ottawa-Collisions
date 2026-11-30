@@ -109,7 +109,7 @@ describe("heatmap basis option in the report", () => {
       return { labels: [...h.matchAll(/data-heat-basis="(\w+)"[^>]*>([^<]*)</g)].map(m => m[2]), on: [...h.matchAll(/<button[^>]*aria-checked="true"[^>]*>/g)].map(m => m[0].match(/data-heat-basis="(\w+)"/)?.[1]).filter(Boolean) };
     } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
   };
-  it("offers Collisions and Severity-weighted", () => expect(checked(null).labels).toEqual(["Collisions", "Severity-weighted"]));
+  it("offers By frequency and By severity", () => expect(checked(null).labels).toEqual(["By frequency", "By severity"]));
   it("nothing saved: collisions (frequency)", () => expect(checked(null).on).toEqual(["frequency"]));
   it("saved severity: severity-weighted", () => expect(checked("severity").on).toEqual(["severity"]));
   it("anything else saved: frequency", () => expect(checked("banana").on).toEqual(["frequency"]));

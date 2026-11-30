@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
 import { iconSvgString, iconWidth } from "./icons";
-import { heatWeight, heatMinOpacity, HEAT_GRADIENT } from "./heat";
+import { heatWeight, heatMinOpacity, heatPeak, HEAT_GRADIENT } from "./heat";
 import { circleBounds } from "./selection";
 import { cartoLeafletUrls, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
@@ -402,7 +402,7 @@ export default function CollisionMap({
         if (cancelled || heatLayerRef.current) return;       // a newer run has taken over, or it is already built
         if (window.L?.heatLayer && pts.length > 0) {
           heatLayerRef.current = window.L.heatLayer(pts, {
-            radius: 22, blur: 18, maxZoom: 17, minOpacity: heatMinOpacity(heatBasis),
+            radius: 22, blur: 18, maxZoom: 17, minOpacity: heatMinOpacity(heatBasis), max: Math.max(heatPeak(pts), 0.01),
             gradient: HEAT_GRADIENT,
           }).addTo(mapRef.current);
         }
