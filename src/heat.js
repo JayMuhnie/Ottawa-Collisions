@@ -8,7 +8,10 @@
 
 import { collisionSeverity } from "./utils.js";
 
-export const HEAT_GRADIENT = { 0.2: "#023e8a", 0.4: "#0077b6", 0.6: "#f1c40f", 0.8: "#e67e22", 1.0: "#e74c3c" };
+// Pale yellow to deep red (ColorBrewer YlOrRd): one warm ramp, so every coloured spot reads as "collisions here" and more
+// is darker and redder. (The earlier blue low end looked like "nothing" and blended into the blue-grey roads.)
+export const HEAT_GRADIENT = { 0: "#ffffb2", 0.25: "#fed976", 0.5: "#fd8d3c", 0.75: "#e31a1c", 1.0: "#b10026" };
+export const heatGradientCss = (stops = HEAT_GRADIENT) => `linear-gradient(to right, ${Object.keys(stops).map(Number).sort((a, b) => a - b).map((k) => stops[k]).join(", ")})`;
 export const HEAT_RADIUS = 16;     // px, report map
 export const HEAT_BLUR = 14;       // px, report map
 

@@ -8,7 +8,7 @@ import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import { Icon } from "./icons";
-import { DEFAULT_HEAT_BASIS } from "./heat";
+import { DEFAULT_HEAT_BASIS, heatGradientCss } from "./heat";
 import {
   collisionSeverity, SEVERITY_ORDER, SEVERITY_COLORS,
   fetchDataYears,
@@ -858,7 +858,7 @@ export default function App() {
               backdropFilter: "blur(4px)", zIndex: 1000,
             }}>
               <div style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.1em", marginBottom: 8 }}>COLLISION DENSITY</div>
-              <div style={{ width: 80, height: 8, borderRadius: 4, background: "linear-gradient(to right, #023e8a, #0077b6, var(--yellow), var(--orange), var(--red))", marginBottom: 3 }} />
+              <div style={{ width: 80, height: 8, borderRadius: 4, background: heatGradientCss(), marginBottom: 3 }} />
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-dim)" }}>
                 <span>Low</span><span>High</span>
               </div>

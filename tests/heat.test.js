@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, heatScale, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
+import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, heatScale, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, heatGradientCss, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
 import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES } from "../src/staticMap.js";
 import { makeFeature, mulberry32, destination } from "./helpers/dataset.js";
 
@@ -103,14 +103,23 @@ describe("colour ramp", () => {
       at(i).forEach((v, k) => expect(Math.abs(v - hex(c)[k])).toBeLessThanOrEqual(3));
     });
   });
-  it("runs cool to hot: blue at the bottom, red at the top, and holds the end colours", () => {
-    expect(at(0)).toEqual(hex("#023e8a"));
-    expect(at(255)).toEqual(hex("#e74c3c"));
-    expect(at(20)).toEqual(hex("#023e8a"));        // below the first stop
+  it("runs pale yellow at the bottom to deep red at the top, with no blue anywhere", () => {
+    expect(at(0)).toEqual(hex("#ffffb2"));
+    expect(at(255)).toEqual(hex("#b10026"));
+    for (let i = 0; i < 256; i++) { const [r, , b] = at(i); expect(b).toBeLessThanOrEqual(r); }   // never bluer than it is red
+  });
+  it("gets darker as it gets hotter (so it still reads in greyscale)", () => {
+    const lum = (i) => { const [r, g, b] = at(i); return 0.299 * r + 0.587 * g + 0.114 * b; };
+    for (let i = 1; i < 256; i++) expect(lum(i)).toBeLessThanOrEqual(lum(i - 1) + 0.5);
+  });
+  it("the legend bar is built from the same stops", () => {
+    expect(heatGradientCss()).toBe("linear-gradient(to right, #ffffb2, #fed976, #fd8d3c, #e31a1c, #b10026)");
   });
   it("blends between stops", () => {
     const mid = at(Math.round(0.5 * 255));
-    expect(mid[0]).toBeGreaterThan(hex("#0077b6")[0]); expect(mid[0]).toBeLessThan(hex("#f1c40f")[0]);
+    mid.forEach((v, k) => expect(Math.abs(v - hex("#fd8d3c")[k])).toBeLessThanOrEqual(2));
+    const q = at(Math.round(0.375 * 255));
+    expect(q[1]).toBeLessThan(hex("#fed976")[1]); expect(q[1]).toBeGreaterThan(hex("#fd8d3c")[1]);
   });
 });
 
@@ -131,7 +140,7 @@ describe("colorize", () => {
     expect(d[3]).toBe(0);
     expect(d[7]).toBeLessThan(d[11]); expect(d[11]).toBeLessThanOrEqual(d[15]);
     expect(d[15]).toBeLessThanOrEqual(230);
-    expect(d[4]).toBeLessThan(d[8]);            // red channel: weak is bluer (lower red) than strong
+    expect(d[5]).toBeGreaterThan(d[9]);         // green channel: weak is paler yellow (more green) than strong, which is redder
   });
 });
 
