@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
+import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, heatScale, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
 import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES } from "../src/staticMap.js";
 import { makeFeature, mulberry32, destination } from "./helpers/dataset.js";
 
@@ -55,6 +55,26 @@ describe("heatPeak (what the live heatmap treats as full red)", () => {
     const max = heatPeak(pts);
     expect(0.3 * 4 / max).toBeLessThan(0.5);
     expect(0.3 * 12 / max).toBeCloseTo(1);
+  });
+});
+
+describe("heatScale (stops busy spots all reaching the top colour in the report)", () => {
+  const P = (n, x, y, w = 0.3) => Array.from({ length: n }, () => ({ x, y, w }));
+  it("is 1 when nothing piles up past full strength", () => {
+    expect(heatScale(P(3, 10, 10), 30)).toBe(1);
+    expect(heatScale([], 30)).toBe(1);
+  });
+  it("shrinks so the biggest pile-up totals 1", () => {
+    expect(heatScale(P(10, 10, 10), 30)).toBeCloseTo(1 / 3);          // 10 x 0.3 = 3
+  });
+  it("only counts collisions within one blob's reach", () => {
+    expect(heatScale([...P(10, 10, 10), ...P(10, 500, 500)], 30)).toBeCloseTo(1 / 3);   // two separate piles of 3, not 6
+  });
+  it("a 4-collision and a 12-collision spot end up clearly different strengths", () => {
+    const pts = [...P(4, 10, 10), ...P(12, 500, 500)];
+    const k = heatScale(pts, 30);
+    expect(4 * 0.3 * k).toBeLessThan(0.5);
+    expect(12 * 0.3 * k).toBeCloseTo(1);
   });
 });
 
@@ -157,7 +177,17 @@ describe("drawing the heat", () => {
     expect(deps.calls.getImageData).toBe(1);
     expect(deps.calls.putImageData).toBe(1);
     expect(deps.calls.drawImage).toBe(3);                  // three stamps on the heat layer
-    expect(deps.calls.alphas.slice(0, 3)).toEqual([1, 0.3, 0.8]);
+    const a = deps.calls.alphas.slice(0, 3);       // 1, 0.3 and 0.8, shrunk together so that a pile-up stays under 1
+    expect(a[0] / a[1]).toBeCloseTo(1 / 0.3); expect(a[2] / a[1]).toBeCloseTo(0.8 / 0.3);
+    expect(Math.max(...a)).toBeLessThanOrEqual(1);
+  });
+  it("shrinks the stamps when many pile up, so their total stays under full strength", () => {
+    const deps = fakeDeps();
+    const pts = Array.from({ length: 10 }, () => ({ x: 50, y: 50, w: 0.3 }));
+    drawHeat(fakeDeps().createCanvas(1, 1).getContext("2d"), deps, { points: pts, W: 100, H: 100 });
+    const a = deps.calls.alphas.slice(0, 10);
+    expect(a.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(1.0001);
+    expect(a.reduce((x, y) => x + y, 0)).toBeGreaterThan(0.99);
   });
   it("draws nothing for no collisions", () => {
     const deps = fakeDeps();
@@ -195,8 +225,10 @@ describe("report map in heat mode", () => {
       makeFeature(2, 45.4202, -75.7, { Classification_Of_Accident: "03 - P.D. only", Max_Injury: "None" })];
     const alphas = async (heatBasis) => { const deps = fakeDeps(); await renderStaticMap({ features: mixed, boundary, mode: "heat", heatBasis, deps, cartoKey: null }); return deps.calls.alphas.filter((a) => a > 0 && a <= 1); };
     const fq = await alphas("frequency"), sv = await alphas("severity");
-    expect(fq).toContain(0.3); expect(fq).not.toContain(0.01);
-    expect(sv).toContain(0.01); expect(sv).not.toContain(0.3);
+    expect(fq.some((x) => Math.abs(x - 0.3) < 1e-9)).toBe(true);        // frequency: each collision at the same 0.3
+    expect(fq.some((x) => x > 0 && x < 0.02)).toBe(false);
+    expect(sv.some((x) => x > 0 && x < 0.02)).toBe(true);               // severity: property damage only is far lighter...
+    expect(sv.some((x) => x > 0.9)).toBe(true);                         // ...than the fatal
   });
   it("points mode is unchanged and does no heat work", async () => {
     const deps = fakeDeps();

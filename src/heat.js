@@ -104,6 +104,21 @@ export function colorize(rgba, lut) {
   return peak;
 }
 
+// Blobs add up where they overlap, and opacity stops at 1, so a few collisions at one spot used to reach the top colour and
+// every busier spot looked identical. This is the factor to shrink every blob by so that even the busiest pile-up stays
+// under 1 and busier spots stay visibly hotter. A pile-up is estimated as the weights inside one blob's reach.
+export function heatScale(points, reach) {
+  const cells = new Map();
+  let peak = 0;
+  for (const p of points) {
+    const k = `${Math.floor(p.x / reach)}:${Math.floor(p.y / reach)}`;
+    const v = (cells.get(k) || 0) + Math.max(MIN_STRENGTH, Math.min(1, p.w));
+    cells.set(k, v);
+    if (v > peak) peak = v;
+  }
+  return peak > 1 ? 1 / peak : 1;
+}
+
 // Paint the heat onto ctx (W x H in css px). Done on its own canvas, so the main canvas is not read back and
 // stays exportable even though map tiles from other sites are drawn on it.
 export function drawHeat(ctx, deps, { points, W, H, dpr = 2, radius = HEAT_RADIUS, blur = HEAT_BLUR }) {
@@ -121,8 +136,9 @@ export function drawHeat(ctx, deps, { points, W, H, dpr = 2, radius = HEAT_RADIU
   sc.shadowBlur = blur * dpr; sc.shadowColor = "black";
   sc.beginPath(); sc.arc(r - far, r - far, radius * dpr, 0, 2 * Math.PI); sc.closePath(); sc.fill();
 
+  const scale = heatScale(points, radius + blur);
   points.forEach(p => {
-    lc.globalAlpha = Math.max(MIN_STRENGTH, Math.min(1, p.w));
+    lc.globalAlpha = Math.max(MIN_STRENGTH * scale, Math.min(1, p.w) * scale);
     lc.drawImage(stamp, p.x * dpr - r, p.y * dpr - r);
   });
   lc.globalAlpha = 1;
