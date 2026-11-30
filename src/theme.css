@@ -21,3 +21,49 @@
   --shadow: rgba(20,30,60,0.18);
   color-scheme: light;
 }
+
+/* ── Colour schemes (chosen with the theme picker; data-scheme is set on <html>, data-theme is its dark or light mode) ── */
+:root[data-scheme="graphite"] {
+  --bg: #121417;  --bg-panel: #1a1d21;  --bg-bar: #16191d;
+  --bg-overlay: rgba(18,20,23,0.92);  --bg-tooltip: #161a1e;  --bg-popup: #1d2126;
+  --text: #d7dde3;  --text-strong: #eef2f5;  --text-dim: #8b95a1;
+  --surface-1: rgba(255,255,255,0.04);  --surface-2: rgba(255,255,255,0.06);
+  --border: rgba(255,255,255,0.09);  --border-strong: rgba(255,255,255,0.15);
+  --accent: #2dd4bf;  --on-accent: #04201c;
+  --yellow: #f1c40f;  --green: #2ecc71;  --red: #e74c3c;  --orange: #e67e22;
+  --shadow: rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+:root[data-scheme="espresso"] {
+  --bg: #17120e;  --bg-panel: #201913;  --bg-bar: #1b150f;
+  --bg-overlay: rgba(23,18,14,0.92);  --bg-tooltip: #1d1610;  --bg-popup: #261e16;
+  --text: #eadfcf;  --text-strong: #f6eddc;  --text-dim: #a0937f;
+  --surface-1: rgba(255,240,215,0.045);  --surface-2: rgba(255,240,215,0.07);
+  --border: rgba(255,240,215,0.1);  --border-strong: rgba(255,240,215,0.17);
+  --accent: #ecdcb8;  --on-accent: #1b140c;
+  --yellow: #f1c40f;  --green: #2ecc71;  --red: #e74c3c;  --orange: #e67e22;
+  --shadow: rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+:root[data-scheme="spruce"] {
+  --bg: #0d1311;  --bg-panel: #141c19;  --bg-bar: #101714;
+  --bg-overlay: rgba(13,19,17,0.92);  --bg-tooltip: #111a16;  --bg-popup: #19231f;
+  --text: #d9e3df;  --text-strong: #eef5f2;  --text-dim: #8a9b94;
+  --surface-1: rgba(255,255,255,0.04);  --surface-2: rgba(255,255,255,0.06);
+  --border: rgba(220,255,240,0.09);  --border-strong: rgba(220,255,240,0.15);
+  --accent: #9fd0b8;  --on-accent: #0c1d16;
+  --yellow: #f1c40f;  --green: #2ecc71;  --red: #e74c3c;  --orange: #e67e22;
+  --shadow: rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+:root[data-scheme="sand"] {
+  --bg: #f4efe5;  --bg-panel: #fcfaf5;  --bg-bar: #f7f2e8;
+  --bg-overlay: rgba(252,250,245,0.95);  --bg-tooltip: #fcfaf5;  --bg-popup: #fcfaf5;
+  --text: #25231f;  --text-strong: #14130f;  --text-dim: #6a655a;
+  --surface-1: rgba(40,30,10,0.04);  --surface-2: rgba(40,30,10,0.07);
+  --border: rgba(40,30,10,0.16);  --border-strong: rgba(40,30,10,0.26);
+  --accent: #0f766e;  --on-accent: #ffffff;
+  --yellow: #946200;  --green: #1b8a49;  --red: #c0392b;  --orange: #b85c00;
+  --shadow: rgba(40,30,10,0.18);
+  color-scheme: light;
+}

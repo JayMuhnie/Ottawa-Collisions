@@ -9,6 +9,8 @@ import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corrido
 import ReportPage from "./ReportPage";
 import { Icon } from "./icons";
 import Brand from "./Brand";
+import ThemePicker from "./ThemePicker";
+import { normalizeThemeId, themeById, DEFAULT_THEME, THEME_STORAGE_KEY } from "./themes";
 import { DEFAULT_HEAT_BASIS, heatGradientCss } from "./heat";
 import { locationCircles, sizeLegendCounts, circleRadius, LIVE_CIRCLE_PX } from "./circles";
 import {
@@ -56,14 +58,15 @@ export default function App() {
   // Radius mode state
   const [searchMarker, setSearchMarker] = useState(null);
   // ── Look and layout ────────────────────────────────────────────────
-  const [theme, setTheme] = useState(() => {
-    try { const t = localStorage.getItem("ottawa-collisions-theme"); if (t === "light" || t === "dark") return t; } catch { /* ignore */ }
-    return "dark";
+  const [scheme, setScheme] = useState(() => {
+    try { return normalizeThemeId(localStorage.getItem(THEME_STORAGE_KEY)); } catch { return DEFAULT_THEME; }
   });
+  const theme = themeById(scheme).mode;       // "dark" or "light": what the map tiles and the report preview follow
   useEffect(() => {
+    document.documentElement.dataset.scheme = scheme;
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("ottawa-collisions-theme", theme); } catch { /* ignore */ }
-  }, [theme]);
+    try { localStorage.setItem(THEME_STORAGE_KEY, scheme); } catch { /* ignore */ }
+  }, [scheme, theme]);
   const narrow = useNarrowScreen(1100);
   const [panelOpen, setPanelOpen] = useState(false);   // side panel as a slide-over (narrow windows only)
   const [legendOpen, setLegendOpen] = useState(() => window.innerWidth >= 1100);
@@ -586,17 +589,7 @@ export default function App() {
             onCopyLink={copyLink} onSave={saveSettings} onLoad={loadSettings}
             canShare={!!boundary} message={savedMsg}
           />
-          <button onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
-            title={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
-            aria-label="Toggle light / dark theme" style={{
-              background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6,
-              color: "var(--text)", width: 30, height: 29, cursor: "pointer", display: "inline-flex",
-              alignItems: "center", justifyContent: "center",
-            }}>
-            {theme === "dark"
-              ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-              : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>}
-          </button>
+          <ThemePicker value={scheme} onChange={setScheme} />
         </div>
 
         {/* Mode toggle */}
@@ -706,7 +699,7 @@ export default function App() {
       {/* ── Restore last session ─────────────────────────────────── */}
       {restoreOffer && !boundary && !loading && (
         <div style={{
-          background: "rgba(0,120,200,0.1)", borderBottom: "1px solid rgba(0,180,216,0.2)",
+          background: "color-mix(in srgb, var(--accent) 10%, transparent)", borderBottom: "1px solid color-mix(in srgb, var(--accent) 20%, transparent)",
           padding: "7px 18px", fontSize: 12, color: "var(--text)",
           display: "flex", alignItems: "center", gap: 12,
         }}>
@@ -723,22 +716,22 @@ export default function App() {
       {/* ── Location bar ─────────────────────────────────────────── */}
       {locationLabel && (
         <div style={{
-          background: "rgba(0,120,200,0.08)", borderBottom: "1px solid rgba(0,180,216,0.15)",
+          background: "color-mix(in srgb, var(--accent) 8%, transparent)", borderBottom: "1px solid color-mix(in srgb, var(--accent) 15%, transparent)",
           padding: "5px 18px", fontSize: 11, color: accent, display: "flex", gap: 12,
         }}>
           <span style={{display:"flex",alignItems:"center",gap:5}}><svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor"><path d="M4 0C2.3 0 1 1.3 1 3c0 2.5 3 6.5 3 6.5s3-4 3-6.5C7 1.3 5.7 0 4 0zm0 4.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>{locationLabel}</span>
-          <span style={{ color: "rgba(0,120,200,0.4)" }}>·</span>
+          <span style={{ color: "color-mix(in srgb, var(--accent) 40%, transparent)" }}>·</span>
           {selectionMode === "radius" && <span>{radiusLabel} radius ·</span>}
           <span><b>{filteredCollisions.length.toLocaleString()}</b> collisions</span>
           {excludedGeoIds.size > 0 && (
             <>
-              <span style={{ color: "rgba(0,120,200,0.4)" }}>·</span>
+              <span style={{ color: "color-mix(in srgb, var(--accent) 40%, transparent)" }}>·</span>
               <span style={{ color: "var(--red)" }}>{excludedGeoIds.size} location{excludedGeoIds.size !== 1 ? "s" : ""} excluded</span>
             </>
           )}
           {outOfAreaSet.size > 0 && (
             <>
-              <span style={{ color: "rgba(0,120,200,0.4)" }}>·</span>
+              <span style={{ color: "color-mix(in srgb, var(--accent) 40%, transparent)" }}>·</span>
               <span style={{ color: "var(--yellow)" }} title="Collisions outside the selected area sharing a location ID with one inside it">
                 +{outOfAreaSet.size} out-of-area (same location)
               </span>
@@ -870,7 +863,7 @@ export default function App() {
                 {[["frequency", "By frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
                   <button key={id} role="radio" aria-checked={heatBasis === id} data-heat-basis={id} title={tip} onClick={() => setHeatBasis(id)} style={{
                     flex: 1, border: "none", padding: "3px 7px", fontSize: 10, cursor: "pointer", whiteSpace: "nowrap",
-                    background: heatBasis === id ? "var(--accent, #0078C8)" : "transparent", color: heatBasis === id ? "#fff" : "var(--text-dim)",
+                    background: heatBasis === id ? "var(--accent)" : "transparent", color: heatBasis === id ? "var(--on-accent)" : "var(--text-dim)",
                   }}>{label}</button>
                 ))}
               </div>
@@ -937,11 +930,10 @@ export default function App() {
             <div style={{ marginBottom: 12, flexShrink: 0 }}>
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => setShowReport(true)} style={{
-                  flex: 1, background: "linear-gradient(135deg, #0078C8, #00B4D8)",
-                  border: "none", borderRadius: 7, color: "#fff",
+                  flex: 1, background: "var(--accent)",
+                  border: "none", borderRadius: 7, color: "var(--on-accent)",
                   padding: "9px 14px", fontSize: 12, fontWeight: 600,
                   cursor: "pointer", letterSpacing: "0.04em",
-                  boxShadow: "0 2px 12px rgba(0,120,200,0.35)",
                 }}>Print Report</button>
                 <ExportExcelButton features={filteredCollisions} outOfAreaKeys={outOfAreaSet} boundary={boundary} />
               </div>

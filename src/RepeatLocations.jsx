@@ -13,8 +13,8 @@ function LocationCard({ loc, i, isHighlighted, onHighlight, isExcluded, onToggle
     <div style={{
       background: isExcluded
         ? "var(--surface-1)"
-        : isHighlighted ? "rgba(0,180,216,0.08)" : "var(--surface-1)",
-      border: `1px solid ${isExcluded ? "var(--surface-1)" : isHighlighted ? "rgba(0,180,216,0.3)" : border}`,
+        : isHighlighted ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "var(--surface-1)",
+      border: `1px solid ${isExcluded ? "var(--surface-1)" : isHighlighted ? "color-mix(in srgb, var(--accent) 30%, transparent)" : border}`,
       borderRadius: 6,
       marginBottom: 6,
       overflow: "hidden",
