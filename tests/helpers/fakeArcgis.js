@@ -46,11 +46,20 @@ export function installFakeArcgis(features, { maxRecordCount = 1000 } = {}) {
     // per request to prove the app does not depend on it). With orderByFields=OBJECTID it is stable.
     if (q.get("orderByFields") === "OBJECTID") {
       rows = [...rows].sort((a, b) => a.properties.OBJECTID - b.properties.OBJECTID);
-    } else if (q.get("orderByFields") === "Accident_Year DESC") {
-      rows = [...rows].sort((a, b) => Number(b.properties.Accident_Year) - Number(a.properties.Accident_Year));
+    } else if (q.get("orderByFields") === "Accident_Year") {
+      rows = [...rows].sort((a, b) => Number(a.properties.Accident_Year) - Number(b.properties.Accident_Year));
     } else {
       const k = log.length % Math.max(1, rows.length);
       rows = [...rows.slice(k), ...rows.slice(0, k)].reverse();
+    }
+
+    // Like the real service: distinct values need returnGeometry=false and come back as attribute-only rows
+    if (q.get("returnDistinctValues") === "true") {
+      if (q.get("returnGeometry") !== "false") return err(400, "returnDistinctValues requires returnGeometry=false");
+      const field = q.get("outFields");
+      const seen = new Set();
+      rows = rows.filter((f) => { const v = f.properties[field]; if (seen.has(v)) return false; seen.add(v); return true; })
+        .map((f) => ({ type: "Feature", id: f.id, geometry: null, properties: { [field]: f.properties[field] } }));
     }
 
     const offset = parseInt(q.get("resultOffset") || "0", 10);

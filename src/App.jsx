@@ -8,12 +8,13 @@ import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import {
-  fetchLatestDataYear,
+  fetchDataYears,
   geocodeAddress, getUniqueYears, getUniqueTypes,
   namedLocationCount, locationFeatureKeys, normalizeLocationKey, saveFileAs,
 } from "./utils";
 import { encodeState, decodeState, describeState, emptyFilters } from "./shareState";
-import { selectInRadius, selectInPolygon, selectInCorridors, visibleCollisions, makeLatestGuard, outOfAreaKeys } from "./selection";
+import { defaultYearFilter } from "./screening";
+import { selectInRadius, selectInPolygon, selectInCorridors, visibleCollisions, locationListFeatures, makeLatestGuard, outOfAreaKeys } from "./selection";
 
 // True while the window is narrower than `px` (the side panel then becomes a slide-over).
 function useNarrowScreen(px) {
@@ -83,13 +84,20 @@ export default function App() {
   const [showReport, setShowReport] = useState(false);
   const [savedMsg, setSavedMsg] = useState(""); // "" | "saved" | "loaded" | "error"
 
-  // Newest year of data in the whole layer, for the screening window. null until known (or if it can't be read).
-  const [latestYear, setLatestYear] = useState(null);
+  // Which years the layer has data for, to find "the last 5 years of data" (null until known, or if it can't be read)
+  const [dataYears, setDataYears] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    fetchLatestDataYear().then(y => { if (!cancelled && y) setLatestYear(y); }).catch(() => {});
+    fetchDataYears().then(ys => { if (!cancelled && ys) setDataYears(ys); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+
+  const dataYearsRef = useRef(null);
+  useEffect(() => { dataYearsRef.current = dataYears; }, [dataYears]);
+  // A fresh selection starts on the last 5 years of data (settings, links and the last session keep their own filters)
+  const applyLastYears = (features) =>
+    setFilters(f => ({ ...f, years: defaultYearFilter(dataYearsRef.current, features) }));
+  const defaultYears = useMemo(() => defaultYearFilter(dataYears, collisions), [dataYears, collisions]);
 
   const allYears = useMemo(() => getUniqueYears(collisions), [collisions]);
   const allTypes = useMemo(() => getUniqueTypes(collisions), [collisions]);
@@ -97,11 +105,18 @@ export default function App() {
     () => visibleCollisions(collisions, filters, excludedGeoIds),
     [collisions, filters, excludedGeoIds]
   );
+  const locationFeatures = useMemo(
+    () => locationListFeatures(collisions, filters, excludedGeoIds),
+    [collisions, filters, excludedGeoIds]
+  );
   const screeningFeatures = useMemo(
     () => visibleCollisions(collisions, emptyFilters(), excludedGeoIds),
     [collisions, excludedGeoIds]
   );
-  const filtersActive = filters.years.length + filters.types.length + filters.severity.length + filters.involvement.length > 0;
+  // Does a map filter narrow things beyond the last 5 years of data? (Only then does screening differ from the map.)
+  const sameYears = filters.years.length === defaultYears.length && defaultYears.every(y => filters.years.includes(y));
+  const filtersActive = filters.types.length + filters.severity.length + filters.involvement.length > 0
+    || (filters.years.length > 0 && !sameYears);
   const boundary = useMemo(
     () => selectionMode === "radius" && searchMarker
       ? { type: "radius", lat: searchMarker.lat, lng: searchMarker.lng, radiusKm }
@@ -143,6 +158,7 @@ export default function App() {
       const { features } = await selectInRadius(lat, lng, km);
       if (!isCurrent()) return;
       setCollisions(features);
+      if (!restore) applyLastYears(features);
     } catch (err) {
       if (!isCurrent()) return;
       setError(`Failed to load data: ${err.message}`);
@@ -168,6 +184,7 @@ export default function App() {
       const { features } = await selectInPolygon(poly);
       if (!isCurrent()) return;
       setCollisions(features);
+      if (!restore) applyLastYears(features);
     } catch (err) {
       if (!isCurrent()) return;
       setError(`Failed to load data: ${err.message}`);
@@ -193,6 +210,7 @@ export default function App() {
       const { features } = await selectInCorridors(lines, widthM, { wholeIntersections: whole });
       if (!isCurrent()) return;
       setCollisions(features);
+      if (!restore) applyLastYears(features);
     } catch (err) {
       if (!isCurrent()) return;
       setError(`Failed to load data: ${err.message}`);
@@ -723,6 +741,7 @@ export default function App() {
       {collisions.length > 0 && (
         <FilterBar
           allYears={allYears}
+          defaultYears={defaultYears}
           allTypes={allTypes}
           filters={filters}
           onFiltersChange={setFilters}
@@ -912,7 +931,8 @@ export default function App() {
             excludedGeoIds={excludedGeoIds}
             onExcludedChange={setExcludedGeoIds}
             screeningFeatures={screeningFeatures}
-            latestYear={latestYear}
+            locationFeatures={locationFeatures}
+            dataYears={dataYears}
             filtersActive={filtersActive}
           />
         </aside>

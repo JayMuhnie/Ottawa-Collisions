@@ -20,8 +20,11 @@ function Chip({ active, onClick, children, color = "var(--accent)", title }) {
   );
 }
 
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+
 // A dropdown with checkboxes, for the long lists (years, collision types).
-function Dropdown({ label, options, selected, onChange, width = 210 }) {
+// `quick` adds a one-click preset: { label, values, summary }.
+function Dropdown({ label, options, selected, onChange, width = 210, quick }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -34,7 +37,9 @@ function Dropdown({ label, options, selected, onChange, width = 210 }) {
   }, [open]);
 
   const active = selected.length > 0;
+  const isQuick = !!quick && quick.values.length > 0 && sameSet(selected, quick.values);
   const summary = !active ? "All"
+    : isQuick ? quick.summary
     : selected.length <= 2 ? selected.join(", ")
     : `${selected.length} selected`;
   const toggle = (opt) => onChange(selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt]);
@@ -65,6 +70,7 @@ function Dropdown({ label, options, selected, onChange, width = 210 }) {
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 6px 6px", fontSize: 10 }}>
             <button onClick={() => onChange([...options])} style={linkBtn}>Select all</button>
+            {quick && quick.values.length > 0 && <button onClick={() => onChange([...quick.values])} style={linkBtn}>{quick.label}</button>}
             <button onClick={() => onChange([])} style={linkBtn}>Clear</button>
           </div>
           <div style={{ maxHeight: 280, overflowY: "auto" }}>
@@ -88,7 +94,7 @@ function Dropdown({ label, options, selected, onChange, width = 210 }) {
 const linkBtn = { background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: 10, fontFamily: FONT, padding: 0 };
 
 export default function FilterBar({
-  allYears, allTypes,
+  allYears, allTypes, defaultYears = [],
   filters, onFiltersChange,
   showHeatmap, onHeatmapToggle,
   filteredCount, totalCount,
@@ -110,7 +116,8 @@ export default function FilterBar({
     }}>
       <div style={S.group}>
         <span style={S.label}>Year</span>
-        <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={150} />
+        <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={210}
+          quick={{ label: "Last 5 years", values: defaultYears, summary: "Last 5 years of data" }} />
       </div>
 
       <div style={S.divider} />

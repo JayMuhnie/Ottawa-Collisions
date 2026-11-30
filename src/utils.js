@@ -121,22 +121,25 @@ export async function fetchCollisionsInBbox(xmin, ymin, xmax, ymax) {
   });
 }
 
-// The latest year that has data anywhere in the layer (one record, newest year first). Screening needs
-// this so "the last five years of data" does not depend on which small area happens to be selected.
-// Returns null if the service cannot say; the caller then falls back to the selection itself.
-export async function fetchLatestDataYear() {
+// Every year that has data anywhere in the layer (the distinct Accident_Year values, oldest first).
+// Screening uses this so "the last 5 years of data" skips a year the City lacks (2023) and does not depend on
+// which small area happens to be selected. Returns null if the service cannot say; the caller falls back
+// to the selection itself.
+export async function fetchDataYears() {
   const params = new URLSearchParams({
     where: "1=1",
     outFields: "Accident_Year",
     returnGeometry: "false",
-    orderByFields: "Accident_Year DESC",
-    resultRecordCount: "1",
+    returnDistinctValues: "true",
+    orderByFields: "Accident_Year",
     f: "geojson",
   });
   const res = await fetch(`${PROXY}?${params.toString()}`);
   const data = await parseArcgisResponse(res);
-  const y = parseInt(data.features?.[0]?.properties?.Accident_Year, 10);
-  return Number.isInteger(y) && y >= 2017 && y <= 2100 ? y : null;
+  const years = [...new Set((data.features || [])
+    .map(f => parseInt(f?.properties?.Accident_Year, 10))
+    .filter(y => Number.isInteger(y) && y >= 2000 && y <= 2100))].sort((x, y) => x - y);
+  return years.length ? years : null;
 }
 
 // Fetch all collisions citywide that share a Geo_ID with any feature in the given set.

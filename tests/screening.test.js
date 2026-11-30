@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { screenLocations, windowFor, KNOWN_MISSING_YEARS } from "../src/screening.js";
-import { fetchLatestDataYear } from "../src/utils.js";
+import { describe, it, expect } from "vitest";
+import { screenLocations, windowFor, yearsFromSelection, defaultYearFilter, KNOWN_MISSING_YEARS } from "../src/screening.js";
+import { fetchDataYears, getAllLocations } from "../src/utils.js";
+import { locationListFeatures, visibleCollisions } from "../src/selection.js";
 import { makeFeature, makeDataset, mulberry32 } from "./helpers/dataset.js";
 import { installFakeArcgis } from "./helpers/fakeArcgis.js";
 
@@ -24,29 +25,44 @@ function rec(geo, year, { type = "angle", sev = "pdo", ped = 0, cyc = 0, name } 
   });
 }
 const many = (n, geo, year, opts) => Array.from({ length: n }, () => rec(geo, year, opts));
-const screen = (features, o = {}) => screenLocations(features, { latestYear: 2024, ...o });
+// the years the City's layer has data for: 2023 does not exist
+const LAYER_YEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2024];
+const screen = (features, o = {}) => screenLocations(features, { dataYears: LAYER_YEARS, ...o });
 const only = (res) => { expect(res.locations).toHaveLength(1); return res.locations[0]; };
 
-describe("window", () => {
-  it("is the N calendar years ending at the latest year of data", () => {
-    expect(windowFor(2024, 5)).toMatchObject({ from: 2020, to: 2024, years: [2020, 2021, 2022, 2023, 2024] });
-    expect(windowFor(2024, 3).from).toBe(2022);
-    expect(windowFor(2025, 5).from).toBe(2021);
+describe("window = the last N years that have data", () => {
+  it("skips a year that does not exist (2023), so 5 years means 2019-2022 and 2024", () => {
+    expect(windowFor(LAYER_YEARS, 5)).toMatchObject({ years: [2019, 2020, 2021, 2022, 2024], from: 2019, to: 2024, skipped: [2023], short: false });
+    expect(windowFor(LAYER_YEARS, 3)).toMatchObject({ years: [2021, 2022, 2024], skipped: [2023] });
+    expect(windowFor(LAYER_YEARS, 10).years).toEqual(LAYER_YEARS);   // only 7 exist
+    expect(windowFor(LAYER_YEARS, 10).short).toBe(true);
   });
-  it("counts only collisions inside the window (2020 in, 2019 out)", () => {
-    const f = [...many(2, "0001", 2020), ...many(3, "0001", 2024), ...many(7, "0001", 2019)];
+  it("is a plain run of years when there is no gap, whatever order the years arrive in", () => {
+    expect(windowFor([2024, 2021, 2023, 2022, 2020, 2019, 2022], 5)).toMatchObject({ years: [2020, 2021, 2022, 2023, 2024], skipped: [] });
+  });
+  it("a window of 5 always holds 5 years of data (a calendar window 2020-2024 would hold only 4)", () => {
+    // one angle collision in each of 2019, 2020, 2021, 2022 and 2024: five in all
+    const f = [2019, 2020, 2021, 2022, 2024].map(y => rec("0001", y, { type: "angle" }));
+    const loc = only(screen(f));
+    expect(loc.counts.total).toBe(5);
+    expect(loc.criteria.impact).toMatchObject({ met: true, count: 5 });
+  });
+  it("counts only collisions inside the window (2019 in, 2018 out)", () => {
+    const f = [...many(2, "0001", 2019), ...many(3, "0001", 2024), ...many(7, "0001", 2018)];
     const loc = only(screen(f));
     expect(loc.counts.total).toBe(5);
     expect(loc.outside).toBe(7);
   });
+  it("a record from a year the layer does not have is not counted", () => {
+    const loc = only(screen([rec("0001", 2024), rec("0001", 2023)]));
+    expect(loc.counts.total).toBe(1);
+  });
   it("a fatal collision just outside the window does not flag, a longer window does", () => {
-    const f = [rec("0001", 2019, { sev: "fatal" }), rec("0001", 2022)];
+    const f = [rec("0001", 2018, { sev: "fatal" }), rec("0001", 2022)];
     expect(only(screen(f)).criteria.fatal.met).toBe(false);
     expect(only(screen(f, { windowYears: 10 })).criteria.fatal.met).toBe(true);
-    // a 3-year window (2022-2024) still contains the 2022 record
-    expect(only(screen(f, { windowYears: 3 })).counts.total).toBe(1);
-    // ...and a 2021 record is outside it
-    expect(screen([rec("0001", 2021)], { windowYears: 3 }).locations).toHaveLength(0);
+    expect(only(screen(f, { windowYears: 3 })).counts.total).toBe(1);   // 3 years of data = 2021, 2022, 2024
+    expect(screen([rec("0001", 2020)], { windowYears: 3 }).locations).toHaveLength(0);
   });
   it("a location with nothing in the window is not listed or counted", () => {
     const res = screen([...many(9, "0001", 2018), ...many(1, "0002", 2024)]);
@@ -62,18 +78,67 @@ describe("window", () => {
   });
 });
 
-describe("the 2023 gap", () => {
-  it("is reported as missing when the selection has no 2023 records", () => {
+describe("when the layer's years could not be read (fallback to the selection)", () => {
+  it("uses the selection's newest year and still skips the known gap", () => {
     expect(KNOWN_MISSING_YEARS).toContain(2023);
-    const res = screen(many(2, "0001", 2022));
-    expect(res.window.missing).toEqual([2023]);
-    expect(res.window.years).toHaveLength(5);
+    const ys = yearsFromSelection([rec("0001", 2024), rec("0001", 2022)]);
+    expect(ys.slice(0, 4)).toEqual([2024, 2022, 2021, 2020]);
+    expect(windowFor(ys, 5).years).toEqual([2019, 2020, 2021, 2022, 2024]);
   });
-  it("is not reported once 2023 records exist (the City published them)", () => {
-    expect(screen([rec("0001", 2023)]).window.missing).toEqual([]);
+  it("does not skip 2023 once the selection has 2023 records", () => {
+    expect(yearsFromSelection([rec("0001", 2024), rec("0001", 2023)]).slice(0, 3)).toEqual([2024, 2023, 2022]);
   });
-  it("is not reported when the window does not reach 2023", () => {
-    expect(screen(many(2, "0001", 2020), { latestYear: 2022 }).window.missing).toEqual([]);
+  it("is flagged in the result, and not flagged when the layer's years are known", () => {
+    const f = [rec("0001", 2024), rec("0001", 2022)];
+    expect(screenLocations(f, { dataYears: null }).window).toMatchObject({ fromLayer: false, years: [2019, 2020, 2021, 2022, 2024] });
+    expect(screenLocations(f, { dataYears: LAYER_YEARS }).window.fromLayer).toBe(true);
+  });
+  it("returns an empty window when nothing has a year", () => {
+    const f = [rec("0001", null)]; f[0].properties.Accident_Date = "";
+    expect(screenLocations(f, { dataYears: null }).window.years).toEqual([]);
+  });
+});
+
+describe("the year filter a fresh selection starts on", () => {
+  const all = [2017, 2018, 2019, 2020, 2021, 2022, 2024].map(y => rec("0001", y));
+  it("is the last 5 years of data, as the filter's text values, skipping the missing 2023", () => {
+    expect(defaultYearFilter(LAYER_YEARS, all)).toEqual(["2019", "2020", "2021", "2022", "2024"]);
+  });
+  it("only lists years the selection actually has", () => {
+    expect(defaultYearFilter(LAYER_YEARS, [rec("0001", 2024), rec("0001", 2021)])).toEqual(["2021", "2024"]);
+  });
+  it("is empty (no year filter) when the selection has none of those years", () => {
+    expect(defaultYearFilter(LAYER_YEARS, [rec("0001", 2017), rec("0001", 2018)])).toEqual([]);
+  });
+  it("falls back to the selection's own years when the layer's years are unknown", () => {
+    expect(defaultYearFilter(null, all)).toEqual(["2019", "2020", "2021", "2022", "2024"]);
+    expect(defaultYearFilter(null, [])).toEqual([]);
+  });
+  it("matches the window that Collision Patterns uses, so the two always agree", () => {
+    expect(defaultYearFilter(LAYER_YEARS, all)).toEqual(windowFor(LAYER_YEARS, 5).years.map(String));
+  });
+});
+
+describe("the Filter Locations list follows the map filters", () => {
+  const none = { years: [], types: [], severity: [], involvement: [] };
+  const f = [...many(3, "0001", 2024), ...many(2, "0001", 2018), ...many(4, "0002", 2018), ...many(1, "0003", 2022)];
+  const keys = (list) => getAllLocations(list).map(l => `${l.key}:${l.features.length}`).sort();
+
+  it("with no filters it lists everything", () => {
+    expect(locationListFeatures(f, none, new Set())).toHaveLength(10);
+  });
+  it("with a year filter it lists only locations that have collisions in those years, counted for those years", () => {
+    const list = locationListFeatures(f, { ...none, years: ["2022", "2024"] }, new Set());
+    expect(keys(list)).toEqual(["gid:0001:3", "gid:0003:1"]);        // 0002 only has 2018: gone; 0001 counts 3, not 5
+  });
+  it("a location the user excluded stays in the list (with all its records), so it can be put back", () => {
+    const list = locationListFeatures(f, { ...none, years: ["2022", "2024"] }, new Set(["gid:0002"]));
+    expect(keys(list)).toEqual(["gid:0001:3", "gid:0002:4", "gid:0003:1"]);
+  });
+  it("and an excluded location is still left out of what is counted and exported", () => {
+    const visible = visibleCollisions(f, { ...none, years: ["2022", "2024"] }, new Set(["gid:0002"]));
+    expect(visible).toHaveLength(4);
+    expect(getAllLocations(visible).map(l => l.key).sort()).toEqual(["gid:0001", "gid:0003"]);
   });
 });
 
@@ -118,16 +183,9 @@ describe("criterion 3: head-on, angle, turning (5 or more of one type)", () => {
     expect(only(screen(many(5, "0001", 2024, { type: "turn" }))).criteria.impact).toMatchObject({ met: true, label: "Turning Movement" });
     expect(only(screen(many(4, "0001", 2024, { type: "turn" }))).criteria.impact.met).toBe(false);
   });
-  it("types are NOT added together by default (3 angle + 3 turning + 3 head-on = no flag)", () => {
+  it("types are never added together (3 angle + 3 turning + 3 head-on = no flag)", () => {
     const f = [...many(3, "0001", 2024, { type: "angle" }), ...many(3, "0001", 2024, { type: "turn" }), ...many(3, "0001", 2024, { type: "head" })];
     expect(only(screen(f)).criteria.impact.met).toBe(false);
-  });
-  it("...but are in combined mode", () => {
-    const f = [...many(2, "0001", 2024, { type: "angle" }), ...many(2, "0001", 2024, { type: "turn" }), ...many(1, "0001", 2024, { type: "head" })];
-    expect(only(screen(f, { counting: "each" })).criteria.impact.met).toBe(false);
-    const c = only(screen(f, { counting: "combined" })).criteria.impact;
-    expect(c).toMatchObject({ met: true, count: 5 });
-    expect(only(screen(f.slice(1), { counting: "combined" })).criteria.impact.met).toBe(false);   // 4 in total
   });
   it("other collision types do not count toward it", () => {
     expect(only(screen(many(8, "0001", 2024, { type: "smv" }))).criteria.impact.met).toBe(false);
@@ -139,11 +197,10 @@ describe("criterion 4: rear-end, sideswipe (10 or more of one type)", () => {
     expect(only(screen(many(9, "0001", 2024, { type: "rear" }))).criteria.rear.met).toBe(false);
     expect(only(screen(many(10, "0001", 2024, { type: "rear" }))).criteria.rear).toMatchObject({ met: true, count: 10, label: "Rear-End" });
   });
-  it("sideswipe works the same way, and the two are not added by default", () => {
+  it("sideswipe works the same way, and the two are not added together", () => {
     expect(only(screen(many(10, "0001", 2024, { type: "side" }))).criteria.rear).toMatchObject({ met: true, label: "Sideswipe" });
     const f = [...many(6, "0001", 2024, { type: "rear" }), ...many(5, "0001", 2024, { type: "side" })];
-    expect(only(screen(f)).criteria.rear.met).toBe(false);
-    expect(only(screen(f, { counting: "combined" })).criteria.rear).toMatchObject({ met: true, count: 11 });
+    expect(only(screen(f)).criteria.rear.met).toBe(false);   // 6 + 5 = 11, but neither type reaches 10
   });
   it("the threshold for rear-end is 10, not 5", () => {
     expect(only(screen(many(5, "0001", 2024, { type: "rear" }))).flagged).toBe(false);
@@ -185,14 +242,14 @@ describe("locations", () => {
 });
 
 // ── An independent implementation, written from the criteria text, for comparison ─────────────
-function oracle(features, latest, n, counting) {
-  const from = latest - n + 1;
+function oracle(features, dataYears, n) {
+  // "the last n years of data": sort the years that exist, newest first, take n
+  const inWindow = new Set([...dataYears].sort((a, b) => b - a).slice(0, n));
   const out = new Map();
   for (const f of features) {
     const p = f.properties;
     const gid = String(p.Geo_ID).trim();
-    const y = Number(p.Accident_Year);
-    if (!(y >= from && y <= latest)) continue;
+    if (!inWindow.has(Number(p.Accident_Year))) continue;
     if (!out.has(gid)) out.set(gid, { total: 0, vru: 0, fatal: 0, head: 0, angle: 0, turn: 0, rear: 0, side: 0 });
     const o = out.get(gid);
     o.total++;
@@ -208,16 +265,16 @@ function oracle(features, latest, n, counting) {
   for (const o of out.values()) {
     o.c1 = o.vru >= 1;
     o.c2 = o.fatal >= 1;
-    o.c3 = counting === "each" ? Math.max(o.head, o.angle, o.turn) >= 5 : o.head + o.angle + o.turn >= 5;
-    o.c4 = counting === "each" ? Math.max(o.rear, o.side) >= 10 : o.rear + o.side >= 10;
+    o.c3 = Math.max(o.head, o.angle, o.turn) >= 5;
+    o.c4 = Math.max(o.rear, o.side) >= 10;
     o.met = [o.c1, o.c2, o.c3, o.c4].filter(Boolean).length;
   }
   return out;
 }
 
-function compare(features, latest, n, counting) {
-  const got = screenLocations(features, { latestYear: latest, windowYears: n, counting });
-  const want = oracle(features, latest, n, counting);
+function compare(features, dataYears, n) {
+  const got = screenLocations(features, { dataYears, windowYears: n });
+  const want = oracle(features, dataYears, n);
   expect(got.locations.length).toBe(want.size);
   for (const loc of got.locations) {
     const o = want.get(loc.key.replace(/^gid:/, ""));
@@ -232,6 +289,8 @@ function compare(features, latest, n, counting) {
 
 describe("against an independent calculation", () => {
   // Counts hover around the thresholds (0-12 of each type) so that off-by-one errors show up.
+  // Years are drawn from the years that exist, so the window really does jump over the gap.
+  const YEARS_WITH_GAP = [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2024, 2025];
   function nearThreshold(seed) {
     const rnd = mulberry32(seed);
     const feats = [];
@@ -240,7 +299,7 @@ describe("against an independent calculation", () => {
       for (const [type, max] of [["angle", 7], ["turn", 7], ["head", 7], ["rear", 13], ["side", 13]]) {
         const n = Math.floor(rnd() * (max + 1));
         for (let k = 0; k < n; k++) {
-          const year = 2016 + Math.floor(rnd() * 10);   // 2016..2025: some before the window, one after
+          const year = YEARS_WITH_GAP[Math.floor(rnd() * YEARS_WITH_GAP.length)];
           feats.push(rec(geo, year, {
             type, sev: rnd() < 0.01 ? "fatal" : rnd() < 0.2 ? "injury" : "pdo",
             ped: rnd() < 0.01 ? 1 : 0, cyc: rnd() < 0.01 ? 1 : 0,
@@ -252,12 +311,10 @@ describe("against an independent calculation", () => {
   }
 
   for (const seed of [1, 2, 3]) {
-    for (const counting of ["each", "combined"]) {
-      for (const n of [3, 5, 10]) {
-        it(`threshold-hugging data, seed ${seed}, ${counting}, ${n}-year window`, () => {
-          compare(nearThreshold(seed), 2024, n, counting);
-        });
-      }
+    for (const n of [3, 5, 10]) {
+      it(`threshold-hugging data, seed ${seed}, ${n}-year window`, () => {
+        compare(nearThreshold(seed), YEARS_WITH_GAP, n);
+      });
     }
   }
 
@@ -265,29 +322,31 @@ describe("against an independent calculation", () => {
     it(`realistic synthetic dataset, seed ${seed}`, () => {
       // records that have a Geo_ID, so that grouping is the same plain Geo_ID grouping in both
       const named = makeDataset(seed, 300).features.filter(f => f.properties.Geo_ID);
-      compare(named, 2024, 5, "each");
-      compare(named, 2024, 5, "combined");
+      compare(named, LAYER_YEARS, 5);
+      compare(named, LAYER_YEARS, 3);
     });
   }
 });
 
-describe("latest year of data", () => {
-  beforeEach(() => { installFakeArcgis(makeDataset(5, 60).features); });
-
-  it("asks the service for the newest year and returns it", async () => {
+describe("years that have data", () => {
+  it("asks the service for the distinct years and returns them oldest first", async () => {
     const { log } = installFakeArcgis(makeDataset(5, 60).features);
-    expect(await fetchLatestDataYear()).toBe(2024);
+    expect(await fetchDataYears()).toEqual([2017, 2018, 2019, 2020, 2021, 2022, 2024]);   // no 2023
     expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ orderByFields: "Accident_Year DESC", resultRecordCount: "1", returnGeometry: "false" });
+    expect(log[0]).toMatchObject({ returnDistinctValues: "true", returnGeometry: "false", outFields: "Accident_Year" });
   });
   it("fails loudly (so the caller can fall back) when the service errors", async () => {
     globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: "nope" } }), { status: 200 });
-    await expect(fetchLatestDataYear()).rejects.toThrow("nope");
+    await expect(fetchDataYears()).rejects.toThrow("nope");
   });
-  it("returns null for nonsense", async () => {
+  it("returns null for nonsense or nothing", async () => {
     globalThis.fetch = async () => new Response(JSON.stringify({ type: "FeatureCollection", features: [{ properties: { Accident_Year: "abc" } }] }), { status: 200 });
-    expect(await fetchLatestDataYear()).toBeNull();
+    expect(await fetchDataYears()).toBeNull();
     globalThis.fetch = async () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
-    expect(await fetchLatestDataYear()).toBeNull();
+    expect(await fetchDataYears()).toBeNull();
+  });
+  it("copes with years that come back as text, in any order, with repeats", async () => {
+    globalThis.fetch = async () => new Response(JSON.stringify({ type: "FeatureCollection", features: [2024, "2022", 2022, "2021"].map(y => ({ properties: { Accident_Year: y } })) }), { status: 200 });
+    expect(await fetchDataYears()).toEqual([2021, 2022, 2024]);
   });
 });

@@ -67,6 +67,16 @@ export function visibleCollisions(collisions, filters, excludedKeys) {
   return filtered.filter(f => !drop.has(featureKey(f)));
 }
 
+// The records behind the "Filter Locations" list: what the map filters leave, plus every record of a location
+// the user has excluded, so an excluded location stays in the list (dimmed) and can be put back.
+export function locationListFeatures(collisions, filters, excludedKeys) {
+  const filtered = applyFilters(collisions, filters);
+  if (!excludedKeys || excludedKeys.size === 0) return filtered;
+  const keep = new Set(filtered.map(featureKey));
+  featureKeysInLocations(collisions, excludedKeys).forEach(k => keep.add(k));
+  return collisions.filter(f => keep.has(featureKey(f)));
+}
+
 // Ignore results from a request that has been superseded by a newer one.
 export function makeLatestGuard() {
   let n = 0;

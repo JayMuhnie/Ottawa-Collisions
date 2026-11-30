@@ -83,7 +83,8 @@ The address bar always holds the current selection, filters and excluded locatio
 ## Look and layout
 - **Light / dark theme:** the sun/moon button in the header; the choice is remembered. Colours live in `src/theme.css`.
 - **Narrow windows (under 1100 px):** the statistics panel becomes a slide-over opened with the "Stats" button on the map.
-- **Filters:** Year and Type are dropdowns with checkboxes; selected chips are filled and show a ✕.
+- **Filters:** Year and Type are dropdowns with checkboxes; selected chips are filled and show a ✕. A new selection starts on the **last 5 years of data** (the same years the Collision Patterns tab uses, so 2019–2022 and 2024 while the City has no 2023), which also applies to the map, the stats, the report and the Excel export. The Year dropdown has a **Last 5 years** shortcut; **Clear** shows every year. Shared links, saved settings and the last-session restore keep the years they were saved with.
+- **Filter Locations tab:** tick or untick locations to include or exclude them from the map, stats, report and export. The list follows the map filters; excluded locations stay listed so they can be put back.
 - **Print report:** accent rule under the title, and a footer with the data source and "Page X of Y" (page numbers need a recent Chrome or Edge).
 
 ## Corridor selection
@@ -97,9 +98,9 @@ Choose **~ Corridor**, click along a street, and double-click to finish the line
 ## Map in the PDF report
 The report has an **Include map** checkbox in its toolbar (remembered between visits). The map is drawn by `src/staticMap.js`: Esri light-gray tiles, the selection area (circle, polygon or corridor bands), the collisions coloured by severity, a legend, north arrow, scale bar and the Esri credit. It is framed to the selection, so it looks the same on any screen. If the basemap tiles cannot be loaded, the map is still drawn (dots and area on a plain background) and the caption says so. Tests: `tests/staticMap.test.js`. It is not in the Excel export.
 
-## Screening panel
+## Collision Patterns tab
 
-The side panel opens on **Screening**. It checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
+The side panel opens on **Collision Patterns**. These are the collision criteria to check for the City of Ottawa's TIA guidelines (2026). The tab checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
 
 | Criterion | Rule |
 |---|---|
@@ -108,7 +109,7 @@ The side panel opens on **Screening**. It checks every location (intersection or
 | Impact | 5 or more head-on ("approaching"), angle or turning-movement collisions, **of any one type** |
 | Rear/Side | 10 or more rear-end or sideswipe collisions, of any one type |
 
-- **Window:** the 5 calendar years ending at the latest year in the City's layer (read once from the service, newest record first; if that fails, the newest year in the selection is used and the panel says so). 2023 is not in the City's data, so the panel says "covers 4 of 5 years". `KNOWN_MISSING_YEARS` in `src/screening.js` lists such years. Window options: 3, 5 and 10 years (the thresholds are written for 5).
-- **Counting:** "Each type on its own" is the default. "Types added together" sums the types within a group instead.
-- **Filters:** the map filters (year, severity, type, involvement) do not apply to screening, because the rules need every collision at a location. Locations excluded on the Locations tab are left out.
-- **Tests:** `tests/screening.test.js` covers each threshold edge (4 vs 5, 9 vs 10), the window edges, the 2023 gap, grouping and ranking, and compares everything against an independent calculation on synthetic data.
+- **Window:** the last 5 years **of data**, not the last 5 calendar years. The app reads which years the City's layer has (the distinct `Accident_Year` values, once at start-up) and takes the newest 5. With no 2023 in the layer, that is 2019–2022 and 2024, and the panel says it skips 2023. If the service can't list the years, the years of the selection are used instead (skipping the known gap in `KNOWN_MISSING_YEARS` in `src/screening.js`) and the panel says so. Window options: 3, 5 and 10 years of data (the thresholds are written for 5).
+- **Counting:** every impact type is counted on its own, so 5 angle collisions flag but 3 angle + 2 turning do not.
+- **Filters:** the map filters (severity, type, involvement, or a year selection other than the last 5 years of data) do not apply to this tab, because the rules need every collision at a location. Locations excluded on the Filter Locations tab are left out.
+- **Tests:** `tests/screening.test.js` covers each threshold edge (4 vs 5, 9 vs 10), the window edges (including jumping over the missing 2023), grouping and ranking, and compares everything against an independent calculation on synthetic data.

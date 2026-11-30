@@ -16,6 +16,7 @@ function rec(geo, year, { type = "smv", sev = "03 - P.D. only", ped = null, name
 const many = (n, ...a) => Array.from({ length: n }, () => rec(...a));
 const html = (el) => renderToString(el).replace(/<!-- -->/g, "");
 const noop = () => {};
+const LAYER_YEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2024];   // the City has no 2023
 
 // 0001: 5 angle (flag) · 0002: a cyclist-free, quiet location · 0003: mid-block with a pedestrian
 const features = [
@@ -26,14 +27,28 @@ const features = [
 
 describe("screening panel", () => {
   const panel = (props = {}) => html(
-    <ScreeningPanel features={features} latestYear={2024} filtersActive={false} onHighlightLocation={noop} highlightGeoId={null} {...props} />
+    <ScreeningPanel features={features} dataYears={LAYER_YEARS} filtersActive={false} onHighlightLocation={noop} highlightGeoId={null} {...props} />
   );
 
-  it("headline, window and the 2023 gap", () => {
+  it("headline and the last 5 years of data, skipping the missing 2023", () => {
     const h = panel();
     expect(h).toContain("2 of 3 locations flagged");
-    expect(h).toContain("Collisions 2020–2024");
-    expect(h).toContain("2023 is not in the City&#x27;s data, so this covers 4 of 5 years");
+    expect(h).toContain("Last 5 years of data: 2019–2022, 2024");
+    expect(h).toContain("skips 2023, which isn&#x27;t in the City&#x27;s data");
+    expect(h).not.toContain("4 of 5");
+    expect(h).not.toContain("Types added together");           // one counting rule only
+    expect(h).not.toContain("Counting rule");
+  });
+
+  it("shows a plain run of years, and no 'skips' note, when nothing is missing", () => {
+    const h = panel({ dataYears: [2019, 2020, 2021, 2022, 2023, 2024] });
+    expect(h).toContain("Last 5 years of data: 2020–2024");
+    expect(h).not.toContain("skips");
+  });
+
+  it("says when fewer years exist than asked for", () => {
+    expect(panel({ dataYears: [2023, 2024] })).toContain("only 2 of 5 years exist");
+    expect(panel()).not.toContain("years exist");
   });
 
   it("lists flagged locations only, with four criteria badges each", () => {
@@ -55,21 +70,21 @@ describe("screening panel", () => {
     expect(panel()).not.toContain("Map filters don&#x27;t apply here");
   });
 
-  it("says when the latest year had to be taken from the selection", () => {
-    const h = panel({ latestYear: null });
-    expect(h).toContain("taken from this selection");
-    expect(h).toContain("Collisions 2020–2024");   // newest year in the selection is 2024
+  it("says when the layer's years had to be taken from the selection", () => {
+    const h = panel({ dataYears: null });
+    expect(h).toContain("years are taken from this selection");
+    expect(h).toContain("Last 5 years of data: 2019–2022, 2024");   // newest year here is 2024; the known 2023 gap is skipped
     expect(panel()).not.toContain("taken from this selection");
   });
 
   it("takes the window from the whole layer, not from a small selection", () => {
-    // this selection's newest record is from 2022, but the layer has 2024 data: window is 2020–2024, not 2018–2022
+    // this selection's newest record is from 2022, but the layer has 2024 data
     const old = [...many(5, "0001", 2018, { type: "angle" }), ...many(5, "0002", 2022, { type: "angle" })];
-    const h = panel({ features: old, latestYear: 2024 });
-    expect(h).toContain("Collisions 2020–2024");
+    const h = panel({ features: old });
+    expect(h).toContain("Last 5 years of data: 2019–2022, 2024");
     expect(h).toContain("1 of 1 locations flagged");        // the 2018 location is outside that window
-    const fallback = panel({ features: old, latestYear: null });
-    expect(fallback).toContain("Collisions 2018–2022");     // only when the layer's latest year is unknown
+    const fallback = panel({ features: old, dataYears: null });
+    expect(fallback).toContain("Last 5 years of data: 2018–2022");   // only when the layer's years are unknown
     expect(fallback).toContain("2 of 2 locations flagged");
   });
 
@@ -80,7 +95,7 @@ describe("screening panel", () => {
   });
 
   it("is honest when nothing is in the window", () => {
-    expect(panel({ features: many(3, "0001", 2018) })).toContain("No collisions in 2020–2024 in this selection.");
+    expect(panel({ features: many(3, "0001", 2018) })).toContain("No collisions in 2019–2022, 2024 in this selection.");
   });
 
   it("explains the criteria in the footnote", () => {
@@ -89,14 +104,18 @@ describe("screening panel", () => {
     expect(h).toContain("5 or more head-on, angle or turning-movement collisions of any one type");
     expect(h).toContain("10 or more rear-end or sideswipe collisions of any one type");
     expect(h).toContain("does not separate major from minor injuries");
+    expect(h).toContain("TIA guidelines (2026)");
   });
 });
 
 describe("side panel tabs", () => {
-  it("opens on Screening; the pie, road surface and weather charts are gone", () => {
+  it("opens on Collision Patterns; the pie, road surface and weather charts are gone", () => {
     const h = html(<StatsPanel collisions={features} allCollisions={features} loading={false} onHighlightLocation={noop}
-      highlightGeoId={null} onExcludedChange={noop} excludedGeoIds={new Set()} screeningFeatures={features} latestYear={2024} filtersActive={false} />);
-    expect(h).toContain("Screening");
+      highlightGeoId={null} onExcludedChange={noop} excludedGeoIds={new Set()} screeningFeatures={features} dataYears={LAYER_YEARS} filtersActive={false} />);
+    expect(h).toContain("Collision Patterns");
+    expect(h).toContain("Filter Locations");
+    expect(h).not.toContain("Screening");
+    expect(h).not.toMatch(/>Locations</);          // the old tab name
     expect(h).toContain("2 of 3 locations flagged");
     for (const gone of ["Severity Breakdown", "Road Surface", "Weather Conditions"]) expect(h).not.toContain(gone);
   });

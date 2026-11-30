@@ -35,10 +35,15 @@ const tooltipStyle = {
 const accent = "var(--accent)";
 const border = "var(--border)";
 
-const TABS = ["Screening", "Stats", "Locations"];
+// Tab ids are used in the code; the labels are what people read.
+const TABS = [
+  { id: "patterns", label: "Collision Patterns" },
+  { id: "stats", label: "Stats" },
+  { id: "locations", label: "Filter Locations" },
+];
 
-export default function StatsPanel({ collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, latestYear, filtersActive }) {
-  const [tab, setTab] = useState("Screening");
+export default function StatsPanel({ collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, locationFeatures, dataYears, filtersActive }) {
+  const [tab, setTab] = useState("patterns");
 
   if (loading) {
     return (
@@ -62,8 +67,8 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
   }
 
   const props = collisions.map((f) => f.properties || {});
-  // allLocations uses the pre-exclusion list so excluded cards stay visible
-  const allLocations = getAllLocations(allCollisions || collisions);
+  // The Filter Locations list follows the map filters, but keeps locations the user excluded so they can be put back
+  const allLocations = getAllLocations(locationFeatures || allCollisions || collisions);
   const repeatCount = allLocations.filter(l => l.features.length > 1).length;
 
   // Involvement counts
@@ -111,20 +116,21 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
       {/* Tabs */}
       <div style={{ display: "flex", borderBottom: `1px solid ${border}`, marginBottom: 12, flexShrink: 0, alignItems: "center" }}>
         {TABS.map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{
+          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id} style={{
             background: "none",
             border: "none",
-            borderBottom: tab === t ? `2px solid ${accent}` : "2px solid transparent",
-            color: tab === t ? accent : "var(--text-dim)",
-            padding: "6px 14px",
+            borderBottom: tab === t.id ? `2px solid ${accent}` : "2px solid transparent",
+            color: tab === t.id ? accent : "var(--text-dim)",
+            padding: "6px 8px",
             fontSize: 11,
             cursor: "pointer",
             fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-            letterSpacing: "0.06em",
+            letterSpacing: "0.03em",
+            whiteSpace: "nowrap",
             marginBottom: -1,
           }}>
-            {t}
-            {t === "Locations" && allLocations.length > 0 && (
+            {t.label}
+            {t.id === "locations" && allLocations.length > 0 && (
               <span style={{ marginLeft: 5, background: accent, color: "var(--on-accent)", borderRadius: 10, padding: "0 5px", fontSize: 10 }}>
                 {allLocations.length}
               </span>
@@ -134,15 +140,15 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", paddingRight: 2 }}>
-        {tab === "Screening" ? (
+        {tab === "patterns" ? (
           <ScreeningPanel
             features={screeningFeatures || allCollisions || collisions}
-            latestYear={latestYear}
+            dataYears={dataYears}
             filtersActive={!!filtersActive}
             onHighlightLocation={onHighlightLocation}
             highlightGeoId={highlightGeoId}
           />
-        ) : tab === "Stats" ? (
+        ) : tab === "stats" ? (
           <>
             {/* KPIs */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 10 }}>

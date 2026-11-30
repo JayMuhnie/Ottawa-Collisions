@@ -27,6 +27,31 @@ describe("filter bar", () => {
   });
 });
 
+describe("year filter and the last 5 years of data", () => {
+  const years = ["2017", "2018", "2019", "2020", "2021", "2022", "2024"];
+  const last5 = ["2019", "2020", "2021", "2022", "2024"];
+  const withYears = (selected, defaultYears = last5) => renderToString(
+    <FilterBar allYears={years} allTypes={[]} defaultYears={defaultYears} filters={{ ...none, years: selected }}
+      onFiltersChange={() => {}} showHeatmap={false} onHeatmapToggle={() => {}} filteredCount={5} totalCount={9} />
+  ).replace(/<!-- -->/g, "");
+  it("names the default selection instead of '5 selected'", () => {
+    expect(withYears(last5)).toContain("Last 5 years of data");
+    expect(withYears([...last5].reverse())).toContain("Last 5 years of data");   // order does not matter
+  });
+  it("any other selection is described as before", () => {
+    expect(withYears(["2019", "2020", "2021"])).toContain("3 selected");
+    expect(withYears(["2022"])).toContain("2022");
+    expect(withYears(["2022"])).not.toContain("Last 5 years of data");
+    expect(withYears([])).not.toContain("Last 5 years of data");
+    // five years, but not THE last five: must not be called that
+    expect(withYears(["2017", "2018", "2019", "2020", "2021"])).toContain("5 selected");
+    expect(withYears(["2017", "2018", "2019", "2020", "2021"])).not.toContain("Last 5 years of data");
+  });
+  it("without a default (nothing loaded) it never claims the last 5 years", () => {
+    expect(withYears(last5, [])).toContain("5 selected");
+  });
+});
+
 describe("share menu", () => {
   it("shows a brief confirmation on the button", () => {
     const m = (message) => renderToString(<ShareMenu onCopyLink={() => {}} onSave={() => {}} onLoad={() => {}} canShare message={message} />);

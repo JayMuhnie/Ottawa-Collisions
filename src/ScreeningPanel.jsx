@@ -3,7 +3,6 @@ import {
   screenLocations, WINDOW_CHOICES, DEFAULT_WINDOW_YEARS,
   IMPACT_GROUP, REAR_GROUP, IMPACT_THRESHOLD, REAR_THRESHOLD, SHORT_TYPE,
 } from "./screening.js";
-import { extractYear } from "./utils.js";
 
 const PAGE = 60;
 const FONT = "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif";
@@ -20,17 +19,27 @@ const selectStyle = {
   borderRadius: 5, fontSize: 11, padding: "3px 4px", fontFamily: FONT,
 };
 
-// "2023" / "2023 and 2024"
+// [2019,2020,2021,2022,2024] -> "2019–2022, 2024"
+function yearRuns(years) {
+  const out = [];
+  for (let i = 0; i < years.length; ) {
+    let j = i;
+    while (j + 1 < years.length && years[j + 1] === years[j] + 1) j++;
+    out.push(j > i ? `${years[i]}–${years[j]}` : `${years[i]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+// [2023] -> "2023" · [2020, 2023] -> "2020 and 2023"
 const yearList = (ys) => ys.length <= 1 ? ys.join("") : ys.slice(0, -1).join(", ") + " and " + ys[ys.length - 1];
 
-function badgeText(c, result, counting) {
+function badgeText(c, result) {
   if (!result.met) return c.short;
-  if (c.id === "impact") return counting === "combined" ? `Impact ${result.count}` : `${SHORT_TYPE[result.label]} ${result.count}`;
-  if (c.id === "rear") return counting === "combined" ? `Rear/Side ${result.count}` : `${SHORT_TYPE[result.label]} ${result.count}`;
+  if (c.id === "impact" || c.id === "rear") return `${SHORT_TYPE[result.label]} ${result.count}`;
   return `${c.short} ${result.count}`;
 }
 
-function Badge({ c, result, counting }) {
+function Badge({ c, result }) {
   const met = result.met;
   return (
     <span title={c.title} data-criterion={c.id} data-met={met ? "yes" : "no"} style={{
@@ -38,7 +47,7 @@ function Badge({ c, result, counting }) {
       border: `1px solid ${met ? c.color : "var(--border)"}`,
       color: met ? c.color : "var(--text-dim)", fontWeight: met ? 700 : 400,
       opacity: met ? 1 : 0.6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-    }}>{badgeText(c, result, counting)}</span>
+    }}>{badgeText(c, result)}</span>
   );
 }
 
@@ -51,9 +60,8 @@ function TypeLine({ label, count, threshold }) {
   );
 }
 
-function Detail({ loc, counting }) {
+function Detail({ loc }) {
   const c = loc.counts;
-  const sum = (group) => group.reduce((s, t) => s + (c.types[t] || 0), 0);
   const line = { display: "flex", justifyContent: "space-between" };
   return (
     <div style={{ fontSize: 11, color: "var(--text)", padding: "8px 2px 2px", display: "grid", gap: 3 }}>
@@ -61,22 +69,13 @@ function Detail({ loc, counting }) {
       <div style={line}><span>Pedestrian · Cyclist</span><span>{c.ped} · {c.cyc}</span></div>
       <div style={line}><span>Fatal · Non-fatal injury</span><span>{c.fatal} · {c.injury}</span></div>
       <div style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
-      {counting === "combined" ? (
-        <>
-          <TypeLine label="Head-on + angle + turning" count={sum(IMPACT_GROUP)} threshold={IMPACT_THRESHOLD} />
-          <TypeLine label="Rear-end + sideswipe" count={sum(REAR_GROUP)} threshold={REAR_THRESHOLD} />
-        </>
-      ) : (
-        <>
-          {IMPACT_GROUP.map(t => <TypeLine key={t} label={SHORT_TYPE[t]} count={c.types[t] || 0} threshold={IMPACT_THRESHOLD} />)}
-          {REAR_GROUP.map(t => <TypeLine key={t} label={SHORT_TYPE[t]} count={c.types[t] || 0} threshold={REAR_THRESHOLD} />)}
-        </>
-      )}
+      {IMPACT_GROUP.map(t => <TypeLine key={t} label={SHORT_TYPE[t]} count={c.types[t] || 0} threshold={IMPACT_THRESHOLD} />)}
+      {REAR_GROUP.map(t => <TypeLine key={t} label={SHORT_TYPE[t]} count={c.types[t] || 0} threshold={REAR_THRESHOLD} />)}
     </div>
   );
 }
 
-function Row({ loc, counting, expanded, highlighted, onClick }) {
+function Row({ loc, expanded, highlighted, onClick }) {
   return (
     <div data-testid="screening-row" data-flagged={loc.flagged ? "yes" : "no"} style={{
       background: "var(--surface-1)", borderRadius: 8, marginBottom: 6, padding: "8px 10px",
@@ -96,44 +95,34 @@ function Row({ loc, counting, expanded, highlighted, onClick }) {
           </span>
         </div>
         <div style={{ display: "flex", gap: 4 }}>
-          {CRITERIA.map(c => <Badge key={c.id} c={c} result={loc.criteria[c.id]} counting={counting} />)}
+          {CRITERIA.map(c => <Badge key={c.id} c={c} result={loc.criteria[c.id]} />)}
         </div>
       </button>
-      {expanded && <Detail loc={loc} counting={counting} />}
+      {expanded && <Detail loc={loc} />}
     </div>
   );
 }
 
 // features: all collisions of the selection (not narrowed by the map filters)
-export default function ScreeningPanel({ features, latestYear, filtersActive, onHighlightLocation, highlightGeoId }) {
+// dataYears: every year that has data in the layer, or null if that could not be read
+export default function ScreeningPanel({ features, dataYears, filtersActive, onHighlightLocation, highlightGeoId }) {
   const [windowYears, setWindowYears] = useState(DEFAULT_WINDOW_YEARS);
-  const [counting, setCounting] = useState("each");
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [limit, setLimit] = useState(PAGE);
 
-  // The newest year in the whole layer; if that is not known, the newest year in this selection
-  const selectionLatest = useMemo(() => {
-    let m = 0;
-    features.forEach(f => { const y = parseInt(extractYear(f.properties || {}), 10); if (y > m) m = y; });
-    return m || null;
-  }, [features]);
-  const latest = latestYear ?? selectionLatest;
-  const fromSelection = latestYear == null;
-
   const result = useMemo(
-    () => (latest ? screenLocations(features, { latestYear: latest, windowYears, counting }) : null),
-    [features, latest, windowYears, counting]
+    () => screenLocations(features, { dataYears, windowYears }),
+    [features, dataYears, windowYears]
   );
+  const { window: win, totals } = result;
 
-  if (!result) {
+  if (win.years.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--text-dim)", padding: 12, textAlign: "center" }}>No dated collisions to screen.</div>;
   }
 
-  const { window: win, totals } = result;
   const shown = showAll ? result.locations : result.locations.filter(l => l.flagged);
   const visible = shown.slice(0, limit);
-  const covered = win.nYears - win.missing.length;
 
   return (
     <div>
@@ -141,33 +130,30 @@ export default function ScreeningPanel({ features, latestYear, filtersActive, on
         <div data-testid="screening-headline" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-strong)", fontFamily: FONT }}>
           {totals.flagged} of {totals.locations} locations flagged
         </div>
-        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 3, lineHeight: 1.5 }}>
-          Collisions {win.from}–{win.to}
-          {win.missing.length > 0 && (
+        <div data-testid="screening-years" style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 3, lineHeight: 1.5 }}>
+          Last {win.years.length} years of data: {yearRuns(win.years)}
+          {win.skipped.length > 0 && (
             <span data-testid="screening-gap" style={{ color: "var(--orange)" }}>
-              {" "}· {yearList(win.missing)} {win.missing.length > 1 ? "are" : "is"} not in the City's data, so this covers {covered} of {win.nYears} years
+              {" "}· skips {yearList(win.skipped)}, which {win.skipped.length > 1 ? "aren't" : "isn't"} in the City's data
             </span>
+          )}
+          {win.short && (
+            <span data-testid="screening-short" style={{ color: "var(--orange)" }}> · only {win.years.length} of {win.nYears} years exist</span>
           )}
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center", fontSize: 11, color: "var(--text-dim)" }}>
           <label>Window{" "}
             <select value={windowYears} onChange={e => { setWindowYears(Number(e.target.value)); setLimit(PAGE); }} style={selectStyle} aria-label="Window length">
-              {WINDOW_CHOICES.map(n => <option key={n} value={n}>{n} years</option>)}
-            </select>
-          </label>
-          <label>Count{" "}
-            <select value={counting} onChange={e => { setCounting(e.target.value); setLimit(PAGE); }} style={selectStyle} aria-label="Counting rule">
-              <option value="each">Each type on its own</option>
-              <option value="combined">Types added together</option>
+              {WINDOW_CHOICES.map(n => <option key={n} value={n}>{n} years of data</option>)}
             </select>
           </label>
         </div>
       </div>
 
-      {(fromSelection || filtersActive || totals.undated > 0 || windowYears !== DEFAULT_WINDOW_YEARS) && (
+      {(!win.fromLayer || filtersActive || totals.undated > 0 || windowYears !== DEFAULT_WINDOW_YEARS) && (
         <div style={{ fontSize: 10, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
           {filtersActive && <div>Map filters don't apply here: screening uses every year in the window, all severities and all collision types.</div>}
-          {fromSelection && <div>The latest year of data couldn't be checked for the whole City, so it is taken from this selection.</div>}
+          {!win.fromLayer && <div>Which years the City has data for couldn't be checked, so the years are taken from this selection.</div>}
           {totals.undated > 0 && <div>{totals.undated} collision{totals.undated === 1 ? " has" : "s have"} no year and {totals.undated === 1 ? "is" : "are"} left out.</div>}
           {windowYears !== DEFAULT_WINDOW_YEARS && <div>The 5 and 10 collision thresholds are set for a {DEFAULT_WINDOW_YEARS}-year window.</div>}
         </div>
@@ -175,10 +161,10 @@ export default function ScreeningPanel({ features, latestYear, filtersActive, on
 
       {visible.length === 0 ? (
         <div style={{ fontSize: 12, color: "var(--text-dim)", textAlign: "center", padding: "14px 8px" }}>
-          {totals.locations === 0 ? `No collisions in ${win.from}–${win.to} in this selection.` : "No locations meet any of the criteria."}
+          {totals.locations === 0 ? `No collisions in ${yearRuns(win.years)} in this selection.` : "No locations meet any of the criteria."}
         </div>
       ) : visible.map(loc => (
-        <Row key={loc.key} loc={loc} counting={counting} expanded={expanded === loc.key} highlighted={highlightGeoId === loc.key}
+        <Row key={loc.key} loc={loc} expanded={expanded === loc.key} highlighted={highlightGeoId === loc.key}
           onClick={() => { setExpanded(expanded === loc.key ? null : loc.key); onHighlightLocation?.(loc.key); }} />
       ))}
 
@@ -196,14 +182,14 @@ export default function ScreeningPanel({ features, latestYear, filtersActive, on
       <details style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginTop: 8, paddingBottom: 16 }}>
         <summary style={{ cursor: "pointer" }}>How locations are flagged</summary>
         <div style={{ marginTop: 6 }}>
-          A location (intersection or mid-block segment, as the City classifies it) is flagged if, within the last {win.nYears} years of data, it has any of:
+          A location (intersection or mid-block segment, as the City classifies it) is flagged if, within the last {win.years.length} years of data, it has any of:
           <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
             <li>Any collision involving a pedestrian or cyclist (VRU)</li>
             <li>Any fatal collision. The City's data does not separate major from minor injuries, so non-fatal injuries are shown but don't flag</li>
-            <li>{IMPACT_THRESHOLD} or more head-on, angle or turning-movement collisions{counting === "each" ? " of any one type" : " in total"}</li>
-            <li>{REAR_THRESHOLD} or more rear-end or sideswipe collisions{counting === "each" ? " of any one type" : " in total"}</li>
+            <li>{IMPACT_THRESHOLD} or more head-on, angle or turning-movement collisions of any one type</li>
+            <li>{REAR_THRESHOLD} or more rear-end or sideswipe collisions of any one type</li>
           </ul>
-          Head-on is the City's "approaching" impact type. Click a location to see it on the map and its counts.
+          Head-on is the City's "approaching" impact type. These are the collision criteria to check for the City of Ottawa's TIA guidelines (2026). Click a location to see it on the map and its counts.
         </div>
       </details>
     </div>

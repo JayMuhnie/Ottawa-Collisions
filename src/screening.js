@@ -7,15 +7,17 @@
 //      "fatal and major injury" that can be identified; non-fatal injuries are shown but do not flag)
 //   3. Head-on, angle or turning-movement collisions: 5 or more of any single type
 //   4. Rear-end or sideswipe collisions: 10 or more of any single type
-// "Each" counting (default) tests every impact type on its own; "combined" adds the types in a group.
+// Every impact type is counted on its own (5 angle collisions, not 5 of angle + turning + head-on).
+// The window is the last N years that HAVE DATA, so a year the City's layer lacks (2023) is skipped over
+// and the window still holds N years of collisions.
 import { severityLabel, collisionTypeLabel, involvementFlags, extractYear, getAllLocations } from "./utils.js";
 import { isMidblock, displayName } from "./reportTables.js";
 
 export const DEFAULT_WINDOW_YEARS = 5;
 export const WINDOW_CHOICES = [3, 5, 10];
 
-// Years the City's layer is known not to contain. A window year in this list is reported as "missing"
-// (not as a quiet year) as long as the selection has no records for it either.
+// Years the City's layer is known not to contain. Only used when the list of years in the layer could not be
+// read from the service: the window then skips these years unless the selection itself has records for them.
 export const KNOWN_MISSING_YEARS = [2023];
 
 export const IMPACT_GROUP = ["Head-On", "Angle", "Turning Movement"];   // criterion 3
@@ -25,39 +27,61 @@ export const REAR_THRESHOLD = 10;
 
 export const SHORT_TYPE = { "Head-On": "Head-on", "Angle": "Angle", "Turning Movement": "Turning", "Rear-End": "Rear-end", "Sideswipe": "Sideswipe" };
 
-// The window is the `nYears` calendar years ending at the latest year of data, e.g. 2020–2024.
-export function windowFor(latestYear, nYears = DEFAULT_WINDOW_YEARS) {
-  const to = latestYear;
-  const from = latestYear - nYears + 1;
-  const years = [];
-  for (let y = from; y <= to; y++) years.push(y);
-  return { from, to, years, nYears };
+// The window is the last `nYears` years that have data, e.g. 2019–2022 and 2024 when 2023 does not exist.
+// availableYears: every year that has data in the layer (any order). Fewer than nYears may exist: `short`.
+export function windowFor(availableYears, nYears = DEFAULT_WINDOW_YEARS) {
+  const sorted = [...new Set(availableYears)].filter(Number.isInteger).sort((a, b) => a - b);
+  const years = sorted.slice(-nYears);
+  const from = years.length ? years[0] : null;
+  const to = years.length ? years[years.length - 1] : null;
+  const skipped = [];
+  if (years.length) for (let y = from; y <= to; y++) if (!years.includes(y)) skipped.push(y);
+  return { years, from, to, nYears, skipped, short: years.length < nYears };
 }
 
-function groupResult(counts, group, threshold, counting) {
-  const parts = group.map(type => ({ type, count: counts[type] || 0 }));
-  const sum = parts.reduce((s, p) => s + p.count, 0);
-  if (counting === "combined") {
-    const met = sum >= threshold;
-    return { met, count: sum, parts, label: null, triggered: met ? parts.filter(p => p.count > 0) : [] };
+// Fallback when the layer's years are unknown: the years of this selection up to its newest, with the known
+// gap years left out. (A small selection can miss a year by chance, so this is only the fallback.)
+export function yearsFromSelection(features) {
+  const have = new Set();
+  features.forEach(f => {
+    const y = parseInt(extractYear(f.properties || {}), 10);
+    if (Number.isInteger(y)) have.add(y);
+  });
+  if (have.size === 0) return [];
+  const newest = Math.max(...have);
+  const out = [];
+  for (let y = newest; y > newest - 25 && out.length < 25; y--) {
+    if (KNOWN_MISSING_YEARS.includes(y) && !have.has(y)) continue;
+    out.push(y);
   }
+  return out;
+}
+
+// The Year filter that is applied to a fresh selection: the last `n` years of data, as the strings the
+// filter uses, limited to years this selection actually has. [] (no year filter) if it has none of them.
+export function defaultYearFilter(dataYears, features, n = DEFAULT_WINDOW_YEARS) {
+  const known = Array.isArray(dataYears) && dataYears.length > 0;
+  const win = windowFor(known ? dataYears : yearsFromSelection(features), n).years.map(String);
+  const present = new Set();
+  features.forEach(f => { const y = extractYear(f.properties || {}); if (y) present.add(String(y)); });
+  return win.filter(y => present.has(y));
+}
+
+// Each type is tested on its own against the threshold.
+function groupResult(counts, group, threshold) {
+  const parts = group.map(type => ({ type, count: counts[type] || 0 }));
   const top = parts.reduce((best, p) => (p.count > best.count ? p : best), parts[0]);
   const triggered = parts.filter(p => p.count >= threshold);
   return { met: triggered.length > 0, count: top.count, parts, label: top.type, triggered };
 }
 
 // features: every collision of the selection (do NOT pre-filter by year, severity or type)
-// options: { latestYear, windowYears = 5, counting = "each" | "combined" }
-export function screenLocations(features, { latestYear, windowYears = DEFAULT_WINDOW_YEARS, counting = "each" } = {}) {
+// options: { dataYears: years that have data in the layer, windowYears = 5 }
+export function screenLocations(features, { dataYears, windowYears = DEFAULT_WINDOW_YEARS } = {}) {
   const locations = getAllLocations(features);
-  const win = windowFor(latestYear, windowYears);
-
-  const yearsWithData = new Set();
-  features.forEach(f => {
-    const y = parseInt(extractYear(f.properties || {}), 10);
-    if (Number.isInteger(y)) yearsWithData.add(y);
-  });
-  const missing = win.years.filter(y => KNOWN_MISSING_YEARS.includes(y) && !yearsWithData.has(y));
+  const known = Array.isArray(dataYears) && dataYears.length > 0;
+  const win = windowFor(known ? dataYears : yearsFromSelection(features), windowYears);
+  const inWindow = new Set(win.years);
 
   let undated = 0;
   const results = [];
@@ -70,7 +94,7 @@ export function screenLocations(features, { latestYear, windowYears = DEFAULT_WI
       const p = f.properties || {};
       const y = parseInt(extractYear(p), 10);
       if (!Number.isInteger(y)) { undated++; return; }
-      if (y < win.from || y > win.to) { outside++; return; }
+      if (!inWindow.has(y)) { outside++; return; }
       counts.total++;
       const flags = involvementFlags(p);
       if (flags.ped) counts.ped++;
@@ -89,8 +113,8 @@ export function screenLocations(features, { latestYear, windowYears = DEFAULT_WI
     const criteria = {
       vru: { met: counts.vru >= 1, count: counts.vru },
       fatal: { met: counts.fatal >= 1, count: counts.fatal },
-      impact: groupResult(counts.types, IMPACT_GROUP, IMPACT_THRESHOLD, counting),
-      rear: groupResult(counts.types, REAR_GROUP, REAR_THRESHOLD, counting),
+      impact: groupResult(counts.types, IMPACT_GROUP, IMPACT_THRESHOLD),
+      rear: groupResult(counts.types, REAR_GROUP, REAR_THRESHOLD),
     };
     const metCount = Object.values(criteria).filter(c => c.met).length;
     results.push({
@@ -105,8 +129,7 @@ export function screenLocations(features, { latestYear, windowYears = DEFAULT_WI
     b.metCount - a.metCount || b.counts.total - a.counts.total || a.name.localeCompare(b.name) || (a.key < b.key ? -1 : 1));
 
   return {
-    window: { ...win, missing, latestYear },
-    counting,
+    window: { ...win, fromLayer: known },
     locations: results,
     totals: {
       locations: results.length,
