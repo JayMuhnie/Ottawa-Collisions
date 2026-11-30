@@ -63,10 +63,12 @@ functions/
 
 - **Data:** City of Ottawa "Traffic Collisions by Location 2017-2024 (excluding 2023)" ArcGIS layer, reached through the proxy in
   `functions/api/collisions.js`. If the service is renamed again, update `ARCGIS_BASE` there.
-- **Basemap:** Esri World Dark Gray (keyless) with a street-name labels layer; if those tiles fail to load it falls back to
-  OpenStreetMap restyled dark. To use CARTO Dark Matter instead, get a free key at https://www.carto.com/basemaps/apikey/
-  and set `VITE_CARTO_KEY` as a build environment variable
-  (Cloudflare Pages: Settings > Variables and Secrets), then redeploy.
+- **Basemap:** CARTO Positron (light theme) / Dark Matter (dark theme), sharp at every zoom and in high-DPI, on the live map and the
+  report map. It needs a free key from https://www.carto.com/basemaps/apikey/ set as the build variable `VITE_CARTO_KEY`
+  (Cloudflare Pages: Settings > Variables and Secrets, then redeploy; locally, copy `.env.example` to `.env.local`).
+  Keep the key out of the code. In CARTO's dashboard, restrict it to your site's domain. Check CARTO's terms and the monthly limit for your use.
+  Without a key, or if CARTO won't load (wrong key, limit used up), the app falls back to Esri's gray canvas (keyless, but its tiles
+  stop at zoom 16, so it looks soft when zoomed in), and from there to OpenStreetMap. Tile addresses are in `src/basemap.js`.
 
 ## Tests
 `npm test` runs 85 checks of the selection and export logic against a simulated ArcGIS server and an independent

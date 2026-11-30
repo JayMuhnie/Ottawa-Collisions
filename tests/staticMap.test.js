@@ -139,3 +139,57 @@ describe("renderStaticMap", () => {
     }
   });
 });
+
+describe("report map basemap", () => {
+  const boundary = { type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.25 };
+  // deps whose tile loader records every URL and says yes or no per host
+  const withLoader = (works) => {
+    const deps = fakeDeps();
+    const image = {};
+    const urls = [];
+    deps.loadImage = async (url) => { urls.push(url); return works(url) ? image : null; };
+    return { deps, urls };
+  };
+  const isCarto = (u) => u.startsWith("https://basemaps.cartocdn.com/rastertiles/light_all/");
+
+  it("uses CARTO's high-DPI Positron tiles when there is a key, and no separate label layer", async () => {
+    const { deps, urls } = withLoader(() => true);
+    const r = await renderStaticMap({ features: [], boundary, deps, cartoKey: "k e/y" });
+    expect(r.source).toBe("carto");
+    expect(urls.length).toBeGreaterThan(0);
+    urls.forEach(u => { expect(isCarto(u)).toBe(true); expect(u).toMatch(/\/\d+\/\d+\/\d+@2x\.png\?key=k%20e%2Fy$/); });
+  });
+  it("asks for the normal-size tile on a normal-DPI render", async () => {
+    const { deps, urls } = withLoader(() => true);
+    await renderStaticMap({ features: [], boundary, deps, cartoKey: "abc", dpr: 1 });
+    urls.forEach(u => expect(u).not.toContain("@2x"));
+  });
+  it("uses tiles deeper than zoom 16 from CARTO (sharp), where Esri tiles would be enlarged", async () => {
+    const { deps, urls } = withLoader(() => true);
+    const r = await renderStaticMap({ features: [], boundary: { type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.05 }, deps, cartoKey: "abc" });
+    expect(r.zoom).toBe(17);
+    expect(Math.max(...urls.map(u => Number(u.split("/light_all/")[1].split("/")[0])))).toBe(17);
+  });
+  it("falls back to Esri (base + labels) if no CARTO tile loads", async () => {
+    const { deps, urls } = withLoader(u => !isCarto(u));
+    const r = await renderStaticMap({ features: [], boundary, deps, cartoKey: "abc" });
+    expect(r.source).toBe("esri");
+    expect(r.tilesUsed).toBe(true);
+    expect(urls.some(u => u.includes("World_Light_Gray_Base"))).toBe(true);
+    expect(urls.some(u => u.includes("World_Light_Gray_Reference"))).toBe(true);
+  });
+  it("uses Esri straight away with no key, or a blank one, and never calls CARTO", async () => {
+    for (const k of [undefined, "", "   ", null]) {
+      const { deps, urls } = withLoader(() => true);
+      const r = await renderStaticMap({ features: [], boundary, deps, cartoKey: k });
+      expect(r.source).toBe("esri");
+      expect(urls.some(u => u.includes("cartocdn"))).toBe(false);
+    }
+  });
+  it("reports no source when nothing loads at all", async () => {
+    const { deps } = withLoader(() => false);
+    const r = await renderStaticMap({ features: [], boundary, deps, cartoKey: "abc" });
+    expect(r.source).toBeNull();
+    expect(r.tilesUsed).toBe(false);
+  });
+});

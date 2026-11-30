@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
+import { cartoLeafletUrl, cleanKey, CARTO_MAX_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
 export default function CollisionMap({
@@ -129,9 +130,10 @@ export default function CollisionMap({
   }, []); // eslint-disable-line
 
   // ── Basemap (follows the colour theme) ─────────────────────────────
-  // Esri "World Dark/Light Gray" (keyless, muted so the collision dots stand out) plus its street-name
-  // labels, dimmed so they don't compete with the dots. If VITE_CARTO_KEY is set at build time, CARTO is
-  // used instead. If the Esri tiles never load (service down / blocked) we fall back to OpenStreetMap
+  // CARTO Positron / Dark Matter when VITE_CARTO_KEY is set at build time: muted so the collision dots stand out,
+  // and sharp at every zoom. If CARTO never loads (bad key, quota used up, blocked), or there is no key, Esri's
+  // gray canvas is used (keyless, but its tiles stop at zoom 16 so it goes soft when zoomed in), plus its street-name
+  // labels dimmed so they don't compete with the dots. If Esri never loads either, OpenStreetMap
   // (restyled dark in the dark theme).
   const basemapRef = useRef([]);
   useEffect(() => {
@@ -144,14 +146,7 @@ export default function CollisionMap({
     const addOsmFallback = () => add(L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "© OpenStreetMap contributors", maxZoom: 19, className: dark ? "osm-dark-tiles" : "",
     }));
-    const cartoKey = import.meta.env.VITE_CARTO_KEY;
-    if (cartoKey) {
-      add(L.tileLayer(
-        `https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`,
-        { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: 19 }
-      ));
-      return;
-    }
+    const addEsri = () => {
     const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
     const kind = dark ? "World_Dark_Gray" : "World_Light_Gray";
     const attribution = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community";
@@ -169,6 +164,22 @@ export default function CollisionMap({
         map.removeLayer(esriLabels);
         basemapRef.current = [];
         addOsmFallback();
+      }
+    });
+    };
+    const cartoKey = cleanKey(import.meta.env.VITE_CARTO_KEY);
+    if (!cartoKey) { addEsri(); return; }
+    const carto = add(L.tileLayer(cartoLeafletUrl(cartoKey, dark),
+      { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: CARTO_MAX_ZOOM }));
+    let ok = 0, bad = 0, switched = false;
+    carto.on("tileload", () => { ok++; });
+    carto.on("tileerror", () => {
+      bad++;
+      if (!switched && ok === 0 && bad >= 4) {          // nothing has ever loaded: use Esri instead
+        switched = true;
+        map.removeLayer(carto);
+        basemapRef.current = [];
+        addEsri();
       }
     });
   }, [theme]);

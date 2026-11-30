@@ -1,9 +1,10 @@
-// A static map of the selection for the PDF report: Esri light-gray basemap tiles with the selection area and
+// A static map of the selection for the PDF report: CARTO Positron tiles (Esri light gray if there is no key or CARTO fails) with the selection area and
 // the collisions drawn on top. It is drawn here (not copied from the live map) so it looks the same whatever
 // the screen size or zoom, and the pieces that are pure maths are tested without a browser.
 import { bandShapes, segmentBboxes, clampWidth } from "./corridor.js";
 import { SEVERITY_COLORS, SEVERITY_ORDER, collisionSeverity, getLatLng, OTTAWA_CENTER } from "./utils.js";
 import { featureKey } from "./utils.js";
+import { cartoTileUrl, cleanKey, CARTO_MAX_ZOOM } from "./basemap.js";
 
 export const TILE = 256, MAX_TILE_Z = 16, MAX_VIEW_Z = 17;
 const R = 6371000;
@@ -68,9 +69,9 @@ export const project = (lat, lng, view) => {
   return [x - view.originX, y - view.originY];
 };
 
-// Tiles needed to cover the view. Tiles exist to zoom 16; beyond that they are enlarged.
-export function tilesFor(view) {
-  const tz = Math.min(view.zoom, MAX_TILE_Z), scale = 2 ** (view.zoom - tz), size = TILE * scale, n = 2 ** tz;
+// Tiles needed to cover the view. Esri tiles exist to zoom 16 (CARTO's to 19); beyond that they are enlarged.
+export function tilesFor(view, maxTileZ = MAX_TILE_Z) {
+  const tz = Math.min(view.zoom, maxTileZ), scale = 2 ** (view.zoom - tz), size = TILE * scale, n = 2 ** tz;
   const out = [];
   for (let ty = Math.floor(view.originY / size); ty <= Math.floor((view.originY + view.height - 1) / size); ty++) {
     if (ty < 0 || ty >= n) continue;
@@ -204,11 +205,21 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
 // Draws the map and returns a PNG data URL. If the basemap tiles can't be fetched (offline, blocked, or the
 // browser refuses to export an image that used them) the map is drawn again without them, so the report still
 // shows where the collisions are.
-export async function renderStaticMap({ features, boundary, outOfAreaKeys, width = 520, dpr = 2, deps = defaultDeps() }) {
+export async function renderStaticMap({ features, boundary, outOfAreaKeys, width = 520, dpr = 2, deps = defaultDeps(), cartoKey = import.meta.env?.VITE_CARTO_KEY }) {
   const view = chooseView(boundaryBounds(boundary, features), width);
-  const list = tilesFor(view);
-  const load = async (urlFn) => Promise.all(list.map(async t => ({ t, img: await deps.loadImage(urlFn(t.z, t.x, t.y)) })));
-  const [base, labels] = await Promise.all([load(BASE_URL), load(LABEL_URL)]);
+  const key = cleanKey(cartoKey);
+  const fetchTiles = async (list, urlFn) => Promise.all(list.map(async t => ({ t, img: await deps.loadImage(urlFn(t.z, t.x, t.y)) })));
+
+  // CARTO first (its labels are part of the tile). Esri gray + its labels if there is no key or nothing loaded.
+  let list = key ? tilesFor(view, CARTO_MAX_ZOOM) : tilesFor(view);
+  let base = key ? await fetchTiles(list, cartoTileUrl(key, { dark: false, retina: dpr > 1 })) : [];
+  let labels = [];
+  let source = "carto";
+  if (!key || !base.some(b => b.img)) {
+    source = "esri";
+    list = tilesFor(view);
+    [base, labels] = await Promise.all([fetchTiles(list, BASE_URL), fetchTiles(list, LABEL_URL)]);
+  }
   const loaded = base.filter(b => b.img).length;
 
   const paint = (tiles) => {
@@ -224,5 +235,5 @@ export async function renderStaticMap({ features, boundary, outOfAreaKeys, width
   let dataUrl;
   try { dataUrl = canvas.toDataURL("image/png"); }
   catch { tilesUsed = false; canvas = paint({ base: [], labels: [] }); dataUrl = canvas.toDataURL("image/png"); }
-  return { dataUrl, width: view.width, height: view.height, zoom: view.zoom, tilesUsed, tilesTotal: list.length, tilesLoaded: loaded };
+  return { dataUrl, width: view.width, height: view.height, zoom: view.zoom, tilesUsed, source: tilesUsed ? source : null, tilesTotal: list.length, tilesLoaded: loaded };
 }
