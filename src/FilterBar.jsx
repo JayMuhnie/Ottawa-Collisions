@@ -22,10 +22,21 @@ function Chip({ active, onClick, children, color = "var(--accent)", title }) {
 
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 
+// What ticking or unticking one box does. An empty selection means "no filter", which the dropdown SHOWS as
+// every box ticked, so unticking one box narrows the filter to the rest. Ticking the last unticked box goes
+// back to "no filter" (empty). At least one box always stays ticked, so a filter can never hide everything.
+export function nextSelection(options, selected, opt) {
+  const current = selected.length === 0 ? [...options] : selected;
+  const next = current.includes(opt) ? current.filter(x => x !== opt) : [...current, opt];
+  if (next.length === 0) return selected;                       // keep one ticked
+  return options.every(o => next.includes(o)) ? [] : next;
+}
+
 // A dropdown with checkboxes, for the long lists (years, collision types).
+// selected: the values that are filtered to; [] = no filter (shown as everything ticked).
 // `quick` adds a one-click preset: { label, values, summary }.
-function Dropdown({ label, options, selected, onChange, width = 210, quick }) {
-  const [open, setOpen] = useState(false);
+export function Dropdown({ label, options, selected, onChange, width = 210, quick, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -42,7 +53,7 @@ function Dropdown({ label, options, selected, onChange, width = 210, quick }) {
     : isQuick ? quick.summary
     : selected.length <= 2 ? selected.join(", ")
     : `${selected.length} selected`;
-  const toggle = (opt) => onChange(selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt]);
+  const ticked = (opt) => !active || selected.includes(opt);
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
@@ -56,7 +67,7 @@ function Dropdown({ label, options, selected, onChange, width = 210, quick }) {
       }}>
         <span>{summary}</span>
         {active && (
-          <span role="button" aria-label={`Clear ${label}`} title={`Clear ${label}`}
+          <span role="button" aria-label={`Clear ${label}`} title={`Show all ${label}`}
             onClick={(e) => { e.stopPropagation(); onChange([]); }}
             style={{ fontSize: 9, opacity: 0.8 }}>✕</span>
         )}
@@ -69,18 +80,17 @@ function Dropdown({ label, options, selected, onChange, width = 210, quick }) {
           boxShadow: "0 10px 28px var(--shadow)", padding: 6,
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 6px 6px", fontSize: 10 }}>
-            <button onClick={() => onChange([...options])} style={linkBtn}>Select all</button>
+            <button onClick={() => onChange([])} style={linkBtn}>Select all</button>
             {quick && quick.values.length > 0 && <button onClick={() => onChange([...quick.values])} style={linkBtn}>{quick.label}</button>}
-            <button onClick={() => onChange([])} style={linkBtn}>Clear</button>
           </div>
           <div style={{ maxHeight: 280, overflowY: "auto" }}>
             {options.map(opt => (
               <label key={opt} style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", borderRadius: 4,
                 fontSize: 12, color: "var(--text-strong)", cursor: "pointer",
-                background: selected.includes(opt) ? "var(--surface-2)" : "transparent",
+                background: active && selected.includes(opt) ? "var(--surface-2)" : "transparent",
               }}>
-                <input type="checkbox" checked={selected.includes(opt)} onChange={() => toggle(opt)}
+                <input type="checkbox" checked={ticked(opt)} onChange={() => onChange(nextSelection(options, selected, opt))}
                   style={{ accentColor: "var(--accent)" }} />
                 {opt}
               </label>

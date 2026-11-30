@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import FilterBar from "../src/FilterBar.jsx";
+import FilterBar, { Dropdown, nextSelection } from "../src/FilterBar.jsx";
 import ShareMenu from "../src/ShareMenu.jsx";
 
 const none = { years: [], types: [], severity: [], involvement: [] };
@@ -49,6 +49,61 @@ describe("year filter and the last 5 years of data", () => {
   });
   it("without a default (nothing loaded) it never claims the last 5 years", () => {
     expect(withYears(last5, [])).toContain("5 selected");
+  });
+});
+
+describe("filter dropdowns show 'All' as everything ticked", () => {
+  const opts = ["Angle", "Rear-End", "Sideswipe"];
+  const open = (selected, extra = {}) => renderToString(
+    <Dropdown label="types" options={opts} selected={selected} onChange={() => {}} defaultOpen {...extra} />
+  ).replace(/<!-- -->/g, "");
+  const tickedCount = (html) => (html.match(/<input[^>]*checked=""/g) || []).length;
+  const tickedLabels = (html) => [...html.matchAll(/<input[^>]*?(checked="")?[^>]*\/?>(Angle|Rear-End|Sideswipe)/g)].filter(m => /checked=""/.test(m[0])).map(m => m[2]);
+
+  it("with no filter every box is ticked and the button says All", () => {
+    const h = open([]);
+    expect(tickedCount(h)).toBe(3);
+    expect(h).toContain(">All<");
+  });
+  it("with a filter only the chosen boxes are ticked", () => {
+    const h = open(["Angle", "Sideswipe"]);
+    expect(tickedCount(h)).toBe(2);
+    expect(tickedLabels(h).sort()).toEqual(["Angle", "Sideswipe"]);
+  });
+  it("the year dropdown opens with the default last 5 years ticked", () => {
+    const years = ["2018", "2019", "2020", "2021", "2022", "2024"];
+    const h = open(["2019", "2020", "2021", "2022", "2024"], { options: years, quick: { label: "Last 5 years", values: ["2019", "2020", "2021", "2022", "2024"], summary: "Last 5 years of data" } });
+    expect(tickedCount(h)).toBe(5);
+    expect(h).toContain("Last 5 years of data");
+    expect(h).toContain("Last 5 years</button>");
+  });
+  it("has Select all but no 'Clear' (clearing a filter IS selecting all)", () => {
+    const h = open([]);
+    expect(h).toContain("Select all");
+    expect(h).not.toContain(">Clear<");
+  });
+
+  describe("ticking and unticking", () => {
+    const o = ["a", "b", "c"];
+    it("unticking a box from 'All' keeps the others", () => {
+      expect(nextSelection(o, [], "b")).toEqual(["a", "c"]);
+    });
+    it("unticking from a narrowed filter removes just that one", () => {
+      expect(nextSelection(o, ["a", "b"], "a")).toEqual(["b"]);
+    });
+    it("ticking a box adds it", () => {
+      expect(nextSelection(o, ["a"], "c")).toEqual(["a", "c"]);
+    });
+    it("ticking the last unticked box goes back to no filter", () => {
+      expect(nextSelection(o, ["a", "c"], "b")).toEqual([]);
+    });
+    it("the last ticked box cannot be unticked", () => {
+      expect(nextSelection(o, ["b"], "b")).toEqual(["b"]);
+      expect(nextSelection(["only"], [], "only")).toEqual([]);          // a single option stays 'All'
+    });
+    it("a stale value that is no longer an option does not stop it returning to 'All'", () => {
+      expect(nextSelection(o, ["a", "b", "zzz"], "c")).toEqual([]);
+    });
   });
 });
 
