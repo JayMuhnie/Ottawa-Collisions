@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, heatScale, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, heatGradientCss, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
+import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, heatPeak, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, heatGradientCss, colorizeField, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
 import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES } from "../src/staticMap.js";
 import { makeFeature, mulberry32, destination } from "./helpers/dataset.js";
 
@@ -58,26 +58,6 @@ describe("heatPeak (what the live heatmap treats as full red)", () => {
   });
 });
 
-describe("heatScale (stops busy spots all reaching the top colour in the report)", () => {
-  const P = (n, x, y, w = 0.3) => Array.from({ length: n }, () => ({ x, y, w }));
-  it("is 1 when nothing piles up past full strength", () => {
-    expect(heatScale(P(3, 10, 10), 30)).toBe(1);
-    expect(heatScale([], 30)).toBe(1);
-  });
-  it("shrinks so the biggest pile-up totals 1", () => {
-    expect(heatScale(P(10, 10, 10), 30)).toBeCloseTo(1 / 3);          // 10 x 0.3 = 3
-  });
-  it("only counts collisions within one blob's reach", () => {
-    expect(heatScale([...P(10, 10, 10), ...P(10, 500, 500)], 30)).toBeCloseTo(1 / 3);   // two separate piles of 3, not 6
-  });
-  it("a 4-collision and a 12-collision spot end up clearly different strengths", () => {
-    const pts = [...P(4, 10, 10), ...P(12, 500, 500)];
-    const k = heatScale(pts, 30);
-    expect(4 * 0.3 * k).toBeLessThan(0.5);
-    expect(12 * 0.3 * k).toBeCloseTo(1);
-  });
-});
-
 describe("heat weights", () => {
   it("fatal counts most, then major, then minor and unknown-level injuries, then everything else", () => {
     expect(["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)", "Property Damage Only", "Non-Reportable", "Unknown"].map((x) => heatWeight(x, "severity")))
@@ -123,24 +103,31 @@ describe("colour ramp", () => {
   });
 });
 
-describe("colorize", () => {
+describe("colorizeField", () => {
   const lut = gradientLut();
-  const px = (alphas) => { const d = new Uint8ClampedArray(alphas.length * 4); alphas.forEach((a, i) => { d[i * 4 + 3] = a; }); return d; };
-  it("does nothing when nothing was drawn", () => { const d = px([0, 0, 0]); expect(colorize(d, lut)).toBe(0); expect([...d]).toEqual(new Array(12).fill(0)); });
+  it("does nothing when nothing was drawn", () => {
+    const r = colorizeField(new Float32Array(3), lut);
+    expect(r.peak).toBe(0); expect([...r.data]).toEqual(new Array(12).fill(0));
+  });
   it("the busiest pixel gets the hottest colour whatever the absolute level", () => {
-    [255, 90, 20].forEach(peak => {
-      const d = px([0, peak / 2, peak]);
-      expect(colorize(d, lut)).toBe(peak);
-      expect([...d.slice(8, 11)]).toEqual([...lut.slice(255 * 4, 255 * 4 + 3)]);
+    [255, 3, 0.02].forEach(peak => {
+      const { data, peak: found } = colorizeField(Float32Array.from([0, peak / 2, peak]), lut);
+      expect(found).toBeCloseTo(peak);
+      expect([...data.slice(8, 11)]).toEqual([...lut.slice(255 * 4, 255 * 4 + 3)]);
     });
   });
-  it("leaves empty pixels empty, makes weaker pixels cooler and more see-through, and never fully opaque", () => {
-    const d = px([0, 40, 200, 255]);
-    colorize(d, lut);
+  it("leaves empty pixels empty, makes weaker pixels paler and more see-through, and never fully opaque", () => {
+    const { data: d } = colorizeField(Float32Array.from([0, 0.15, 0.8, 1]), lut);
     expect(d[3]).toBe(0);
     expect(d[7]).toBeLessThan(d[11]); expect(d[11]).toBeLessThanOrEqual(d[15]);
     expect(d[15]).toBeLessThanOrEqual(230);
     expect(d[5]).toBeGreaterThan(d[9]);         // green channel: weak is paler yellow (more green) than strong, which is redder
+  });
+  it("tells apart levels that 8-bit opacity could not (many faint blobs piled up)", () => {
+    // 4 vs 10 blobs of strength 0.03 each: the old way rounded both to the same opacity
+    const { data } = colorizeField(Float32Array.from([0.12, 0.3]), lut);
+    expect(data[0] !== data[4] || data[1] !== data[5]).toBe(true);
+    expect(data[1]).toBeGreaterThan(data[5]);
   });
 });
 
@@ -160,11 +147,11 @@ describe("points to stamp", () => {
 });
 
 function fakeDeps() {
-  const calls = { drawImage: 0, putImageData: 0, getImageData: 0, alphas: [], fillText: [], fillRect: 0, arc: 0 };
+  const calls = { put: [], drawImage: 0, putImageData: 0, getImageData: 0, alphas: [], fillText: [], fillRect: 0, arc: 0 };
   const ctx = (w, h) => new Proxy({}, {
     get: (_, k) => {
-      if (k === "getImageData") return (x, y, iw, ih) => { calls.getImageData++; const d = new Uint8ClampedArray(iw * ih * 4); for (let i = 3; i < d.length; i += 4 * 97) d[i] = 120; return { data: d }; };
-      if (k === "putImageData") return () => { calls.putImageData++; };
+      if (k === "getImageData") return (x, y, iw, ih) => { calls.getImageData++; const d = new Uint8ClampedArray(iw * ih * 4); if (iw === ih) for (let i = 3; i < d.length; i += 4) d[i] = 255; return { data: d }; };   // square = the blob stamp: fully solid
+      if (k === "putImageData") return (img) => { calls.putImageData++; calls.put.push(Uint8ClampedArray.from(img.data)); };
       if (k === "drawImage") return () => { calls.drawImage++; };
       if (k === "arc") return () => { calls.arc++; };
       if (k === "fillRect") return () => { calls.fillRect++; };
@@ -178,25 +165,39 @@ function fakeDeps() {
 }
 
 describe("drawing the heat", () => {
-  it("stamps once per collision, with its weight as the opacity, then colours and lays the result on the map", () => {
+  // a 1-pixel-radius blob at dpr 1: every stamp is 2 x 2 solid pixels, so the sums are easy to see
+  const run = (points, W = 20, H = 6) => {
     const deps = fakeDeps();
-    const target = fakeDeps().createCanvas(10, 10).getContext("2d");
-    const ok = drawHeat(target, deps, { points: [{ x: 10, y: 10, w: 1 }, { x: 20, y: 20, w: 0.3 }, { x: 30, y: 30, w: 0.8 }], W: 200, H: 100, dpr: 2 });
+    const ok = drawHeat(deps.createCanvas(1, 1).getContext("2d"), deps, { points, W, H, dpr: 1, radius: 1, blur: 0 });
+    const img = deps.calls.put[0];
+    const px = (x, y) => img ? [...img.slice((y * W + x) * 4, (y * W + x) * 4 + 4)] : null;
+    return { ok, deps, px, img };
+  };
+  it("colours the result and lays it on the map, with the busiest pixel hottest", () => {
+    const { ok, deps, px } = run([{ x: 3, y: 3, w: 1 }, { x: 4, y: 3, w: 1 }, { x: 12, y: 3, w: 1 }]);
     expect(ok).toBe(true);
-    expect(deps.calls.getImageData).toBe(1);
     expect(deps.calls.putImageData).toBe(1);
-    expect(deps.calls.drawImage).toBe(3);                  // three stamps on the heat layer
-    const a = deps.calls.alphas.slice(0, 3);       // 1, 0.3 and 0.8, shrunk together so that a pile-up stays under 1
-    expect(a[0] / a[1]).toBeCloseTo(1 / 0.3); expect(a[2] / a[1]).toBeCloseTo(0.8 / 0.3);
-    expect(Math.max(...a)).toBeLessThanOrEqual(1);
+    expect(deps.calls.drawImage).toBe(1);                       // the heat layer onto the map
+    const lut = gradientLut();
+    expect(px(3, 3).slice(0, 3)).toEqual([...lut.slice(255 * 4, 255 * 4 + 3)]);   // two blobs overlap here: the peak
   });
-  it("shrinks the stamps when many pile up, so their total stays under full strength", () => {
-    const deps = fakeDeps();
-    const pts = Array.from({ length: 10 }, () => ({ x: 50, y: 50, w: 0.3 }));
-    drawHeat(fakeDeps().createCanvas(1, 1).getContext("2d"), deps, { points: pts, W: 100, H: 100 });
-    const a = deps.calls.alphas.slice(0, 10);
-    expect(a.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(1.0001);
-    expect(a.reduce((x, y) => x + y, 0)).toBeGreaterThan(0.99);
+  it("a spot with more collisions is hotter than one with fewer, even when both are well piled up", () => {
+    // 3 blobs at one place and 12 at another: with 8-bit opacity both used to end up as the same top colour
+    const pts = [...Array.from({ length: 3 }, () => ({ x: 4, y: 3, w: 0.3 })), ...Array.from({ length: 12 }, () => ({ x: 14, y: 3, w: 0.3 }))];
+    const { px } = run(pts);
+    const few = px(4, 3), many = px(14, 3);
+    expect(many.slice(0, 3)).toEqual([...gradientLut().slice(255 * 4, 255 * 4 + 3)]);
+    expect(few[1]).toBeGreaterThan(many[1]);                    // fewer: paler (more green) than the 12
+    expect(few[3]).toBeLessThan(many[3]);                       // and more see-through
+  });
+  it("weights count: one heavy collision beats several light ones", () => {
+    const { px } = run([{ x: 4, y: 3, w: 1 }, ...Array.from({ length: 3 }, () => ({ x: 14, y: 3, w: 0.1 }))]);
+    expect(px(4, 3)[1]).toBeLessThan(px(14, 3)[1]);             // the heavy one is redder (less green)
+  });
+  it("leaves pixels away from every collision empty, and stays inside the picture at the edges", () => {
+    const { ok, px } = run([{ x: 0, y: 0, w: 1 }, { x: 19, y: 5, w: 1 }]);
+    expect(ok).toBe(true);
+    expect(px(10, 3)[3]).toBe(0);
   });
   it("draws nothing for no collisions", () => {
     const deps = fakeDeps();
@@ -229,15 +230,14 @@ describe("report map in heat mode", () => {
     expect(s.t).toContain(HEAT_LEGEND_NOTES.severity); expect(s.t).not.toContain(HEAT_LEGEND_NOTES.frequency);
     expect((await run({ heatBasis: "nonsense" })).r.heatBasis).toBe("frequency");
   });
-  it("the report's heat is stamped with equal strength for frequency and by severity for severity", async () => {
+  it("the report's heat differs between frequency and severity when severities are mixed", async () => {
     const mixed = [makeFeature(1, 45.42, -75.7, { Classification_Of_Accident: "01 - Fatal injury", Max_Injury: "Fatal" }),
-      makeFeature(2, 45.4202, -75.7, { Classification_Of_Accident: "03 - P.D. only", Max_Injury: "None" })];
-    const alphas = async (heatBasis) => { const deps = fakeDeps(); await renderStaticMap({ features: mixed, boundary, mode: "heat", heatBasis, deps, cartoKey: null }); return deps.calls.alphas.filter((a) => a > 0 && a <= 1); };
-    const fq = await alphas("frequency"), sv = await alphas("severity");
-    expect(fq.some((x) => Math.abs(x - 0.3) < 1e-9)).toBe(true);        // frequency: each collision at the same 0.3
-    expect(fq.some((x) => x > 0 && x < 0.02)).toBe(false);
-    expect(sv.some((x) => x > 0 && x < 0.02)).toBe(true);               // severity: property damage only is far lighter...
-    expect(sv.some((x) => x > 0.9)).toBe(true);                         // ...than the fatal
+      makeFeature(2, 45.4203, -75.7, { Classification_Of_Accident: "03 - P.D. only", Max_Injury: "None" })];
+    const put = async (heatBasis) => { const deps = fakeDeps(); await renderStaticMap({ features: mixed, boundary, mode: "heat", heatBasis, deps, cartoKey: null }); return deps.calls.put[0]; };
+    const fq = await put("frequency"), sv = await put("severity");
+    expect(fq).toBeTruthy(); expect(sv).toBeTruthy();
+    expect(Buffer.compare(Buffer.from(fq), Buffer.from(sv))).not.toBe(0);
+    expect(Buffer.compare(Buffer.from(fq), Buffer.from(await put("frequency")))).toBe(0);   // and it is repeatable
   });
   it("points mode is unchanged and does no heat work", async () => {
     const deps = fakeDeps();

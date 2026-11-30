@@ -89,37 +89,22 @@ export function heatPoints(features, view, project, { margin = HEAT_RADIUS + HEA
   return out;
 }
 
-// Turn summed blob opacity (the alpha channel of rgba) into heat colours, in place. The busiest spot is always the
-// hottest colour, so the map reads the same for 5 collisions or 500: colours are relative to this area.
-// Returns the peak opacity that was found (0 = nothing to draw).
-export function colorize(rgba, lut) {
+// Turn the summed blob strength (one number per pixel, any scale) into heat colours: returns RGBA pixels plus the peak
+// found (0 = nothing to draw). The busiest pixel is always the hottest colour, so the map reads the same for 5 collisions
+// or 500: colours are relative to this area. Adding up in decimals (not in 8-bit canvas opacity) is what keeps the
+// colours smooth; stacking many faint 8-bit blobs left visible rings.
+export function colorizeField(field, lut, out = new Uint8ClampedArray(field.length * 4)) {
   let peak = 0;
-  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] > peak) peak = rgba[i];
-  if (!peak) return 0;
-  const scale = 255 / peak;
-  for (let i = 0; i < rgba.length; i += 4) {
-    const a = rgba[i + 3];
-    if (!a) continue;
-    const idx = Math.min(255, Math.round(a * scale)) * 4;
-    rgba[i] = lut[idx]; rgba[i + 1] = lut[idx + 1]; rgba[i + 2] = lut[idx + 2];
-    rgba[i + 3] = Math.min(230, Math.round(Math.min(1, (a * scale) / 255 * 1.6) * 255));     // soft edges, never fully opaque
+  for (let i = 0; i < field.length; i++) if (field[i] > peak) peak = field[i];
+  if (!peak) return { data: out, peak: 0 };
+  for (let i = 0, o = 0; i < field.length; i++, o += 4) {
+    const v = field[i] / peak;                       // 0..1
+    if (v <= 0.002) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
+    const idx = Math.min(255, Math.round(v * 255)) * 4;
+    out[o] = lut[idx]; out[o + 1] = lut[idx + 1]; out[o + 2] = lut[idx + 2];
+    out[o + 3] = Math.min(230, Math.round(Math.min(1, v * 1.6) * 255));     // soft edges, never fully opaque
   }
-  return peak;
-}
-
-// Blobs add up where they overlap, and opacity stops at 1, so a few collisions at one spot used to reach the top colour and
-// every busier spot looked identical. This is the factor to shrink every blob by so that even the busiest pile-up stays
-// under 1 and busier spots stay visibly hotter. A pile-up is estimated as the weights inside one blob's reach.
-export function heatScale(points, reach) {
-  const cells = new Map();
-  let peak = 0;
-  for (const p of points) {
-    const k = `${Math.floor(p.x / reach)}:${Math.floor(p.y / reach)}`;
-    const v = (cells.get(k) || 0) + Math.max(MIN_STRENGTH, Math.min(1, p.w));
-    cells.set(k, v);
-    if (v > peak) peak = v;
-  }
-  return peak > 1 ? 1 / peak : 1;
+  return { data: out, peak };
 }
 
 // Paint the heat onto ctx (W x H in css px). Done on its own canvas, so the main canvas is not read back and
@@ -132,22 +117,34 @@ export function drawHeat(ctx, deps, { points, W, H, dpr = 2, radius = HEAT_RADIU
 
   // one soft blob, drawn once and stamped for every collision
   const r = (radius + blur) * dpr;
-  const stamp = deps.createCanvas(Math.ceil(r * 2), Math.ceil(r * 2));
+  const sw = Math.ceil(r * 2);
+  const stamp = deps.createCanvas(sw, sw);
   const sc = stamp.getContext("2d");
   const far = Math.ceil(r * 2) + 20;
   sc.shadowOffsetX = far; sc.shadowOffsetY = far;
   sc.shadowBlur = blur * dpr; sc.shadowColor = "black";
   sc.beginPath(); sc.arc(r - far, r - far, radius * dpr, 0, 2 * Math.PI); sc.closePath(); sc.fill();
 
-  const scale = heatScale(points, radius + blur);
+  // the blob's shape as numbers 0..1
+  const sd = sc.getImageData(0, 0, sw, sw).data;
+  const mask = new Float32Array(sw * sw);
+  for (let i = 0; i < mask.length; i++) mask[i] = (sd[i * 4 + 3] || 0) / 255;
+
+  // add every collision's blob, times its weight, into one field of decimal numbers
+  const field = new Float32Array(pw * ph);
   points.forEach(p => {
-    lc.globalAlpha = Math.max(MIN_STRENGTH * scale, Math.min(1, p.w) * scale);
-    lc.drawImage(stamp, p.x * dpr - r, p.y * dpr - r);
+    const w = Math.max(MIN_STRENGTH, Math.min(1, p.w));
+    const x0 = Math.round(p.x * dpr - r), y0 = Math.round(p.y * dpr - r);
+    for (let y = Math.max(0, -y0); y < sw && y0 + y < ph; y++) {
+      const row = (y0 + y) * pw + x0, mrow = y * sw;
+      for (let x = Math.max(0, -x0); x < sw && x0 + x < pw; x++) field[row + x] += mask[mrow + x] * w;
+    }
   });
-  lc.globalAlpha = 1;
 
   const img = lc.getImageData(0, 0, pw, ph);
-  if (!colorize(img.data, gradientLut())) return false;
+  const { data, peak } = colorizeField(field, gradientLut(), img.data);
+  if (!peak) return false;
+  if (data !== img.data) img.data.set(data);
   lc.putImageData(img, 0, 0);
   ctx.drawImage(layer, 0, 0, W, H);
   return true;
