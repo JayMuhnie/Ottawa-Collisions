@@ -1,4 +1,4 @@
-# Ottawa Collision Analysis Dashboard
+# Ottawa Collision Explorer
 
 A research-grade traffic collision analysis tool for city planners, built on Ottawa's Open Data portal.
 

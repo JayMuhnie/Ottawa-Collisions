@@ -8,6 +8,7 @@ import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import { Icon } from "./icons";
+import Brand from "./Brand";
 import { DEFAULT_HEAT_BASIS, heatGradientCss } from "./heat";
 import { locationCircles, sizeLegendCounts, circleRadius, LIVE_CIRCLE_PX } from "./circles";
 import {
@@ -557,12 +558,7 @@ export default function App() {
         padding: "10px 18px", display: "flex", alignItems: "center",
         gap: 14, flexShrink: 0, flexWrap: "wrap",
       }}>
-        {/* Brand */}
-        <div style={{ marginRight: 8 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.07em", color: accent }}>
-            CITY OF OTTAWA COLLISIONS (OPEN DATA)
-          </div>
-        </div>
+        <Brand />
         <div style={{ flex: 1 }} />
 
         {/* Search */}
