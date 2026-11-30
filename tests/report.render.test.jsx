@@ -32,15 +32,15 @@ describe("report preview follows the app theme", () => {
   it("light theme uses the light palette, dark (and no theme) use the dark one", () => {
     const light = render("light"), dark = render("dark"), none = render();
     expect(light).toContain('data-report-theme="light"');
-    expect(light).toContain("--r-bg:#f4f6f9");
+    expect(light).toContain("--r-bg:#f4efe5");
     expect(dark).toContain('data-report-theme="dark"');
-    expect(dark).toContain("--r-bg:#0d1117");
-    expect(none).toContain("--r-bg:#0d1117");
+    expect(dark).toContain("--r-bg:#121417");
+    expect(none).toContain("--r-bg:#121417");
   });
   it("no fixed dark colour is left in the on-screen markup, so light really is light", () => {
     const light = render("light");
     const body = light.replace(/<style>[\s\S]*?<\/style>/, "");        // the print rules are always black on white
-    ["#0d1117", "#141920", "#111620", "#e8ecf8", "#dce4f0", "#1e2535", "#2a3350"].forEach(c => {
+    ["#121417", "#1a1d21", "#171a1e", "#eef2f5", "#d7dde3", "#262b31", "#343a42"].forEach(c => {
       // the variable definitions on the root are the only place a palette colour may appear
       const outsideVars = body.replace(/--r-[a-z-]+:[^;"]+/g, "");
       expect(outsideVars.toLowerCase()).not.toContain(c);

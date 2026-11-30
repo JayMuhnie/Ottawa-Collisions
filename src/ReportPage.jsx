@@ -9,23 +9,42 @@ import { outOfAreaKeys as computeOutOfArea } from "./selection";
 // ── Constants ───────────────────────────────────────────────────────
 const SEV_COLORS  = { "Fatal": "var(--r-sev-fatal)", "Major Injury": "var(--r-sev-major)", "Minor/Minimal Injury": "var(--r-sev-minor)", "Injury (level unknown)": "var(--r-sev-unk)", "Property Damage Only": "var(--r-sev-pdo)", "Non-Reportable": "var(--r-sev-nr)", "Unknown": "var(--r-sev-other)" };
 
-// Colours for the on-screen preview. Printing is always black on white (see the print rules below).
-export const REPORT_THEMES = {
-  dark: {
-    "--r-bg": "#0d1117", "--r-text": "#dce4f0", "--r-strong": "#e8ecf8", "--r-muted": "#a8b8cc", "--r-dim": "#7a8fa8", "--r-soft": "#9aa8b8",
-    "--r-border": "#1e2535", "--r-border2": "#2a3350", "--r-rowline": "#1a2030", "--r-head": "#141920", "--r-total": "#111620", "--r-zero": "#4a5a6a",
-    "--r-stripe": "rgba(255,255,255,0.012)", "--r-tile": "rgba(255,255,255,0.03)", "--r-bar": "rgba(13,17,23,0.96)", "--r-bar-line": "rgba(255,255,255,0.07)",
+// Colours for the on-screen preview: one palette per app colour scheme (src/themes.js, theme.css), so the report
+// looks like the rest of the app. Printing is always black on white (see the print rules below).
+const SEV_DARK = { "--r-sev-fatal": "#e74c3c", "--r-sev-major": "#e67e22", "--r-sev-minor": "#f1c40f", "--r-sev-unk": "#d98c5f", "--r-sev-pdo": "#5dade2", "--r-sev-nr": "#8e44ad", "--r-sev-other": "#7f8c8d" };
+const SEV_LIGHT = { "--r-sev-fatal": "#c0392b", "--r-sev-major": "#d35400", "--r-sev-minor": "#a67c00", "--r-sev-unk": "#b9693a", "--r-sev-pdo": "#2475b0", "--r-sev-nr": "#7d3c98", "--r-sev-other": "#6b7280" };
+export const REPORT_PALETTES = {
+  graphite: {
+    "--r-bg": "#121417", "--r-text": "#d7dde3", "--r-strong": "#eef2f5", "--r-muted": "#aab4be", "--r-dim": "#8b95a1", "--r-soft": "#9aa4af",
+    "--r-border": "#262b31", "--r-border2": "#343a42", "--r-rowline": "#1d2126", "--r-head": "#1a1d21", "--r-total": "#171a1e", "--r-zero": "#4d5661",
+    "--r-stripe": "rgba(255,255,255,0.012)", "--r-tile": "rgba(255,255,255,0.03)", "--r-bar": "rgba(18,20,23,0.96)", "--r-bar-line": "rgba(255,255,255,0.07)",
     "--r-btn": "rgba(255,255,255,0.06)", "--r-btn-line": "rgba(255,255,255,0.12)", "--r-green": "#2ecc71",
-    "--r-sev-fatal": "#e74c3c", "--r-sev-major": "#e67e22", "--r-sev-minor": "#f1c40f", "--r-sev-unk": "#d98c5f", "--r-sev-pdo": "#5dade2", "--r-sev-nr": "#8e44ad", "--r-sev-other": "#7f8c8d",
+    "--r-accent": "#2dd4bf", "--r-on-accent": "#04201c", ...SEV_DARK,
   },
-  light: {
-    "--r-bg": "#f4f6f9", "--r-text": "#1f2937", "--r-strong": "#111827", "--r-muted": "#4b5563", "--r-dim": "#6b7280", "--r-soft": "#6b7280",
-    "--r-border": "#d3d9e2", "--r-border2": "#b6bfcc", "--r-rowline": "#e4e8ee", "--r-head": "#e8ecf2", "--r-total": "#dfe5ed", "--r-zero": "#a3acb9",
-    "--r-stripe": "rgba(0,0,0,0.025)", "--r-tile": "rgba(0,0,0,0.03)", "--r-bar": "rgba(244,246,249,0.96)", "--r-bar-line": "rgba(0,0,0,0.09)",
-    "--r-btn": "rgba(0,0,0,0.04)", "--r-btn-line": "rgba(0,0,0,0.18)", "--r-green": "#16895a",
-    "--r-sev-fatal": "#c0392b", "--r-sev-major": "#d35400", "--r-sev-minor": "#a67c00", "--r-sev-unk": "#b9693a", "--r-sev-pdo": "#2475b0", "--r-sev-nr": "#7d3c98", "--r-sev-other": "#6b7280",
+  espresso: {
+    "--r-bg": "#17120e", "--r-text": "#eadfcf", "--r-strong": "#f6eddc", "--r-muted": "#c0b39e", "--r-dim": "#a0937f", "--r-soft": "#aea18c",
+    "--r-border": "#2e251c", "--r-border2": "#3d3226", "--r-rowline": "#241c15", "--r-head": "#201913", "--r-total": "#1c150f", "--r-zero": "#5b5043",
+    "--r-stripe": "rgba(255,240,215,0.012)", "--r-tile": "rgba(255,240,215,0.03)", "--r-bar": "rgba(23,18,14,0.96)", "--r-bar-line": "rgba(255,240,215,0.07)",
+    "--r-btn": "rgba(255,240,215,0.06)", "--r-btn-line": "rgba(255,240,215,0.14)", "--r-green": "#2ecc71",
+    "--r-accent": "#ecdcb8", "--r-on-accent": "#1b140c", ...SEV_DARK,
+  },
+  spruce: {
+    "--r-bg": "#0d1311", "--r-text": "#d9e3df", "--r-strong": "#eef5f2", "--r-muted": "#b0c0b9", "--r-dim": "#8a9b94", "--r-soft": "#98a8a1",
+    "--r-border": "#1f2a26", "--r-border2": "#2c3a35", "--r-rowline": "#18221e", "--r-head": "#141c19", "--r-total": "#111915", "--r-zero": "#4a5953",
+    "--r-stripe": "rgba(220,255,240,0.012)", "--r-tile": "rgba(220,255,240,0.03)", "--r-bar": "rgba(13,19,17,0.96)", "--r-bar-line": "rgba(220,255,240,0.07)",
+    "--r-btn": "rgba(220,255,240,0.06)", "--r-btn-line": "rgba(220,255,240,0.13)", "--r-green": "#2ecc71",
+    "--r-accent": "#9fd0b8", "--r-on-accent": "#0c1d16", ...SEV_DARK,
+  },
+  sand: {
+    "--r-bg": "#f4efe5", "--r-text": "#25231f", "--r-strong": "#14130f", "--r-muted": "#4d4940", "--r-dim": "#6a655a", "--r-soft": "#6a655a",
+    "--r-border": "#d8d0be", "--r-border2": "#bdb39d", "--r-rowline": "#e6dfd0", "--r-head": "#ece5d6", "--r-total": "#e3dbc9", "--r-zero": "#aaa28f",
+    "--r-stripe": "rgba(40,30,10,0.025)", "--r-tile": "rgba(40,30,10,0.03)", "--r-bar": "rgba(244,239,229,0.96)", "--r-bar-line": "rgba(40,30,10,0.1)",
+    "--r-btn": "rgba(40,30,10,0.04)", "--r-btn-line": "rgba(40,30,10,0.18)", "--r-green": "#16895a",
+    "--r-accent": "#0f766e", "--r-on-accent": "#ffffff", ...SEV_LIGHT,
   },
 };
+// With no scheme given (older callers) the app's dark or light mode picks the default palette of that mode.
+export const REPORT_THEMES = { ...REPORT_PALETTES, dark: REPORT_PALETTES.graphite, light: REPORT_PALETTES.sand };
 
 // ── Monochromatic SVG icons ──────────────────────────────────────────
 const Icon = {
@@ -284,8 +303,8 @@ function LocationDetail({ loc, index, globalTypes }) {
         borderBottom: "2px solid var(--r-border)", paddingBottom: 8, marginBottom: 14,
       }}>
         <span style={{
-          fontSize: 10, fontWeight: 700, color: "#0078C8",
-          background: "rgba(0,120,200,0.12)", borderRadius: 4, padding: "2px 7px",
+          fontSize: 10, fontWeight: 700, color: "var(--r-accent)",
+          background: "color-mix(in srgb, var(--r-accent) 14%, transparent)", borderRadius: 4, padding: "2px 7px",
         }}>#{index + 1}</span>
         <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "var(--r-strong)", flex: 1 }}>{name}</h3>
       </div>
@@ -295,7 +314,7 @@ function LocationDetail({ loc, index, globalTypes }) {
 }
 
 // ── Main ─────────────────────────────────────────────────────────────
-export default function ReportPage({ collisions, locationLabel, boundary, onBack, theme = "dark" }) {
+export default function ReportPage({ collisions, locationLabel, boundary, onBack, theme = "dark", scheme }) {
   const locations = useMemo(() => getAllLocations(collisions), [collisions]);
   const tables = useMemo(() => summaryTables(locations), [locations]);
   const groupedCount = useMemo(() => locations.reduce((sum, l) => sum + l.features.length, 0), [locations]);
@@ -345,8 +364,8 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   }, [mapOn, mapStyle, heatBasis, collisions, boundary]);
 
   return (
-    <div data-report-theme={theme === "light" ? "light" : "dark"} style={{
-      ...(REPORT_THEMES[theme] || REPORT_THEMES.dark),
+    <div data-report-theme={theme === "light" ? "light" : "dark"} data-report-scheme={REPORT_PALETTES[scheme] ? scheme : undefined} style={{
+      ...(REPORT_PALETTES[scheme] || REPORT_THEMES[theme] || REPORT_THEMES.dark),
       minHeight: "100vh",
       background: "var(--r-bg)",
       fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
@@ -451,7 +470,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         </span>
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--r-muted)", cursor: "pointer" }}
           title="Show a map of the selection area at the top of the report">
-          <input type="checkbox" checked={mapOn} onChange={e => setMapOn(e.target.checked)} style={{ accentColor: "#0078C8" }} />
+          <input type="checkbox" checked={mapOn} onChange={e => setMapOn(e.target.checked)} style={{ accentColor: "var(--r-accent)" }} />
           Include map
         </label>
         {mapOn && (
@@ -459,7 +478,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             {[["heat", "Heatmap", "Show where collisions are concentrated"], ["circles", "Circles", "One circle per location, its area showing how many collisions happened there"], ["points", "Points", "Show each collision as a dot coloured by severity"]].map(([id, label, tip]) => (
               <button key={id} role="radio" aria-checked={mapStyle === id} title={tip} data-map-style={id} onClick={() => setMapStyle(id)} style={{
                 border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
-                background: mapStyle === id ? "#0078C8" : "var(--r-btn)", color: mapStyle === id ? "#fff" : "var(--r-muted)", fontWeight: mapStyle === id ? 600 : 400,
+                background: mapStyle === id ? "var(--r-accent)" : "var(--r-btn)", color: mapStyle === id ? "var(--r-on-accent)" : "var(--r-muted)", fontWeight: mapStyle === id ? 600 : 400,
               }}>{label}</button>
             ))}
           </span>
@@ -469,14 +488,14 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             {[["frequency", "By frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
               <button key={id} role="radio" aria-checked={heatBasis === id} title={tip} data-heat-basis={id} onClick={() => setHeatBasis(id)} style={{
                 border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
-                background: heatBasis === id ? "#0078C8" : "var(--r-btn)", color: heatBasis === id ? "#fff" : "var(--r-muted)", fontWeight: heatBasis === id ? 600 : 400,
+                background: heatBasis === id ? "var(--r-accent)" : "var(--r-btn)", color: heatBasis === id ? "var(--r-on-accent)" : "var(--r-muted)", fontWeight: heatBasis === id ? 600 : 400,
               }}>{label}</button>
             ))}
           </span>
         )}
         <button onClick={() => window.print()} disabled={map.state === "loading"} style={{
-          background: "#0078C8", border: "none", borderRadius: 6,
-          color: "#fff", padding: "6px 18px", fontSize: 12,
+          background: "var(--r-accent)", border: "none", borderRadius: 6,
+          color: "var(--r-on-accent)", padding: "6px 18px", fontSize: 12,
           fontWeight: 600, cursor: map.state === "loading" ? "default" : "pointer",
           opacity: map.state === "loading" ? 0.6 : 1,
         }}>{map.state === "loading" ? "Preparing map…" : <>{Icon.print} Print / Save PDF</>}</button>
@@ -486,8 +505,8 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
       <div className="report-content" style={{ maxWidth: 960, margin: "0 auto", padding: "32px 28px" }}>
 
         {/* Report title */}
-        <div className="report-title" style={{ marginBottom: 28, paddingBottom: 20, paddingTop: 16, borderTop: "4px solid #0078C8", borderBottom: "1px solid var(--r-border)" }}>
-          <div style={{ fontSize: 9, letterSpacing: "0.2em", color: "#0078C8", marginBottom: 6, textTransform: "uppercase" }}>
+        <div className="report-title" style={{ marginBottom: 28, paddingBottom: 20, paddingTop: 16, borderTop: "4px solid var(--r-accent)", borderBottom: "1px solid var(--r-border)" }}>
+          <div style={{ fontSize: 9, letterSpacing: "0.2em", color: "var(--r-accent)", marginBottom: 6, textTransform: "uppercase" }}>
             City of Ottawa Collisions (Open Data) · {generated}
           </div>
           <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 700, color: "var(--r-strong)" }}>
@@ -504,7 +523,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
               { label: "Fatal",     value: totalFatal,         color: SEV_COLORS["Fatal"] },
               { label: "Major",     value: totalMajor,         color: SEV_COLORS["Major Injury"] },
               { label: "Minor",     value: totalMinor,         color: SEV_COLORS["Minor/Minimal Injury"] },
-              { label: "Locations", value: locations.length,   color: "#0078C8" },
+              { label: "Locations", value: locations.length,   color: "var(--r-accent)" },
               { label: "Pedestrians", value: totalPed,            color: "var(--r-green)" },
               { label: "Cyclists",  value: totalCyc,            color: "var(--r-green)" },
             ].map(({ label, value, color }) => (

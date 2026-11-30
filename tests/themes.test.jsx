@@ -3,6 +3,8 @@ import { renderToString } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { THEMES, DEFAULT_THEME, THEME_VARS, themeById, normalizeThemeId } from "../src/themes.js";
 import ThemePicker from "../src/ThemePicker.jsx";
+import ReportPage, { REPORT_PALETTES } from "../src/ReportPage.jsx";
+import { makeFeature } from "./helpers/dataset.js";
 
 const css = readFileSync(new URL("../src/theme.css", import.meta.url), "utf8");
 const block = (id) => {
@@ -89,5 +91,41 @@ describe("no fixed cyan or blue left in the main app's chrome", () => {
   it("the heatmap basis switch's selected label uses --on-accent (white would vanish on a cream accent)", () => {
     const src = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
     expect(src).toMatch(/heatBasis === id \? "var\(--on-accent\)"/);
+  });
+});
+
+describe("the report preview follows the colour scheme", () => {
+  const rv = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith("--r-")));
+  const html = (scheme) => renderToString(<ReportPage collisions={[makeFeature(1, 45.42, -75.7, { Geo_ID: "1", Location: "A @ B (1)", Accident_Year: 2020 })]} locationLabel="t"
+    boundary={{ type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.25 }} onBack={() => {}} theme={themeById(scheme).mode} scheme={scheme} />);
+  it.each(THEMES.map(t => t.id))("%s: the report palette uses the app's own page colour and accent", (id) => {
+    const p = REPORT_PALETTES[id], v = vars(id);
+    expect(p["--r-bg"]).toBe(v["--bg"]);
+    expect(p["--r-accent"]).toBe(v["--accent"]);
+    expect(p["--r-on-accent"]).toBe(v["--on-accent"]);
+  });
+  it.each(THEMES.map(t => t.id))("%s: it has every colour the other palettes have, and shows on screen", (id) => {
+    expect(Object.keys(REPORT_PALETTES[id]).sort()).toEqual(Object.keys(REPORT_PALETTES.graphite).sort());
+    const h = html(id);
+    expect(h).toContain(`data-report-scheme="${id}"`);
+    expect(h).toContain(`--r-bg:${REPORT_PALETTES[id]["--r-bg"]}`);
+    expect(h).toContain(`--r-accent:${REPORT_PALETTES[id]["--r-accent"]}`);
+  });
+  it.each(THEMES.map(t => t.id))("%s: report text, dim text, accent and the Print button label are readable (4.5:1)", (id) => {
+    const p = REPORT_PALETTES[id];
+    ["--r-text", "--r-dim", "--r-muted", "--r-accent"].forEach(k => expect(ratio(p[k], p["--r-bg"]), `${id} ${k}`).toBeGreaterThanOrEqual(4.5));
+    expect(ratio(p["--r-on-accent"], p["--r-accent"])).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(p["--r-strong"], p["--r-head"])).toBeGreaterThanOrEqual(4.5);
+  });
+  it("no fixed blue is left in the on-screen markup (the print rules are the only place #0078C8 stays)", () => {
+    const body = html("espresso").replace(/<style>[\s\S]*?<\/style>/, "");
+    expect(body.toLowerCase()).not.toContain("#0078c8");
+    expect(body).not.toMatch(/rgba\(0,\s*120,\s*200/);
+  });
+  it("an older caller giving only a mode still gets a palette of that mode", () => {
+    expect(renderToString(<ReportPage collisions={[]} locationLabel="t" boundary={null} onBack={() => {}} theme="light" />)).toContain("--r-bg:#f4efe5");
+  });
+  it("App hands the scheme to the report", () => {
+    expect(readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")).toMatch(/<ReportPage\s+theme=\{theme\}\s+scheme=\{scheme\}/);
   });
 });
