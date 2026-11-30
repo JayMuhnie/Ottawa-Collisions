@@ -3,6 +3,7 @@ import { collisionSeverity, collisionTypeLabel, extractYear, involvementFlags, g
 import { summaryTables, mostFrequentLabel, dataPeriodLabel, PED_CYC_NOTE } from "./reportTables";
 import { SEV_ORDER, getTypes, buildCrossTab } from "./crossTab";
 import { renderStaticMap } from "./staticMap";
+import { heatBasisOf, DEFAULT_HEAT_BASIS, EPDO_FACTORS } from "./heat";
 import { outOfAreaKeys as computeOutOfArea } from "./selection";
 
 // ── Constants ───────────────────────────────────────────────────────
@@ -322,6 +323,13 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   useEffect(() => {
     try { localStorage.setItem("ottawa-collisions-report-map-style", mapStyle); } catch { /* ignore */ }
   }, [mapStyle]);
+  // What the heat is made of: every collision the same (default), or weighted by severity
+  const [heatBasis, setHeatBasis] = useState(() => {
+    try { return heatBasisOf(localStorage.getItem("ottawa-collisions-report-heat-basis") || DEFAULT_HEAT_BASIS); } catch { return DEFAULT_HEAT_BASIS; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("ottawa-collisions-report-heat-basis", heatBasis); } catch { /* ignore */ }
+  }, [heatBasis]);
   const [map, setMap] = useState({ state: "idle", image: null });   // idle | loading | ready
   useEffect(() => {
     try { localStorage.setItem("ottawa-collisions-report-map", mapOn ? "on" : "off"); } catch { /* ignore */ }
@@ -330,11 +338,11 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
     if (!mapOn) { setMap({ state: "idle", image: null }); return; }
     let live = true;
     setMap(m => ({ ...m, state: "loading" }));
-    renderStaticMap({ features: collisions, boundary, mode: mapStyle, outOfAreaKeys: computeOutOfArea(collisions, boundary) })
+    renderStaticMap({ features: collisions, boundary, mode: mapStyle, heatBasis, outOfAreaKeys: computeOutOfArea(collisions, boundary) })
       .then(image => { if (live) setMap({ state: "ready", image }); })
       .catch(() => { if (live) setMap({ state: "idle", image: null }); });
     return () => { live = false; };
-  }, [mapOn, mapStyle, collisions, boundary]);
+  }, [mapOn, mapStyle, heatBasis, collisions, boundary]);
 
   return (
     <div data-report-theme={theme === "light" ? "light" : "dark"} style={{
@@ -456,6 +464,16 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             ))}
           </span>
         )}
+        {mapOn && mapStyle === "heat" && (
+          <span role="radiogroup" aria-label="Heatmap basis" style={{ display: "inline-flex", border: "1px solid var(--r-btn-line)", borderRadius: 6, overflow: "hidden" }}>
+            {[["frequency", "Collisions", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "Severity-weighted", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
+              <button key={id} role="radio" aria-checked={heatBasis === id} title={tip} data-heat-basis={id} onClick={() => setHeatBasis(id)} style={{
+                border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
+                background: heatBasis === id ? "#0078C8" : "var(--r-btn)", color: heatBasis === id ? "#fff" : "var(--r-muted)", fontWeight: heatBasis === id ? 600 : 400,
+              }}>{label}</button>
+            ))}
+          </span>
+        )}
         <button onClick={() => window.print()} disabled={map.state === "loading"} style={{
           background: "#0078C8", border: "none", borderRadius: 6,
           color: "#fff", padding: "6px 18px", fontSize: 12,
@@ -525,7 +543,9 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
                   style={{ display: "block", width: "100%", height: "auto", border: "1px solid var(--r-border)" }} />
                 <div style={{ fontSize: 10, color: "var(--r-dim)", marginTop: 6 }}>
                   {map.image.mode === "heat"
-                    ? "Heatmap of collision density, weighted by severity (fatal counts most). Colours are relative to this area: red is its busiest spot"
+                    ? (map.image.heatBasis === "severity"
+                        ? `Heatmap of collision density, weighted by severity: fatal and major count ${EPDO_FACTORS["Fatal"]}, minor ${EPDO_FACTORS["Minor/Minimal Injury"]}, property damage only ${EPDO_FACTORS["Property Damage Only"]}. Colours are relative to this area: red is its highest-scoring spot`
+                        : "Heatmap of collision density; every collision counts the same. Colours are relative to this area: red is its busiest spot")
                     : "Collisions are coloured by severity"}{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.
                   {!map.image.tilesUsed && " The basemap could not be loaded, so only the collisions and selection area are shown."}
                 </div>

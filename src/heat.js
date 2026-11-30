@@ -1,6 +1,8 @@
 // Heatmap pieces shared by the live map and the report map.
 //
-// Weight: how much each collision adds to the heat, by severity (fatal counts most).
+// What the heat is made of (the "basis"):
+//   frequency: every collision counts the same, so the map shows where collisions are concentrated (the default);
+//   severity:  each collision counts by an equivalent-property-damage-only (EPDO) factor, so serious ones count more.
 // The report map draws the heat on a canvas itself (the same method leaflet-heat uses): every collision stamps a
 // soft blob, the blobs add up, and the total is turned into colour with the gradient below.
 
@@ -10,13 +12,32 @@ export const HEAT_GRADIENT = { 0.2: "#023e8a", 0.4: "#0077b6", 0.6: "#f1c40f", 0
 export const HEAT_RADIUS = 16;     // px, report map
 export const HEAT_BLUR = 14;       // px, report map
 
-export function heatWeight(sev) {
-  if (sev === "Fatal") return 1.0;
-  if (sev === "Major Injury") return 0.8;
-  if (sev === "Minor/Minimal Injury" || sev === "Injury (level unknown)") return 0.5;
-  return 0.3;
+export const HEAT_BASES = ["frequency", "severity"];
+export const DEFAULT_HEAT_BASIS = "frequency";
+export const heatBasisOf = (b) => (b === "severity" ? "severity" : "frequency");       // anything unknown means frequency
+
+// EPDO factors: how many property-damage-only collisions one collision of each severity counts as.
+// Fatal 100, major injury 100, minor injury 10, property damage only 1: the weights TAC's 2010 "National Guidelines for the
+// Network Screening of Collision-Prone Locations" give, as quoted in an Alberta Transportation paper (Duckworth et al., 2011,
+// TAC Annual Conference); the guideline itself was not available to check. Minimal injuries share the minor factor (the City's
+// minimal and minor are grouped), and so do injuries whose level is unknown (our choice: they are known to be injuries but
+// not how serious). Non-reportable and unclassified collisions count as property damage only.
+export const EPDO_FACTORS = {
+  "Fatal": 100, "Major Injury": 100, "Minor/Minimal Injury": 10, "Injury (level unknown)": 10,
+  "Property Damage Only": 1, "Non-Reportable": 1, "Unknown": 1,
+};
+export const epdoFactor = (sev) => EPDO_FACTORS[sev] ?? 1;
+
+// Strength of one collision's blob, 0 to 1 (this is the opacity it is stamped with).
+export const FREQUENCY_STRENGTH = 0.3;     // every collision the same
+export const MIN_STRENGTH = 0.01;          // the lightest a blob can be, so 100 property-damage collisions equal one fatal
+export function heatWeight(sev, basis) {
+  if (heatBasisOf(basis) === "frequency") return FREQUENCY_STRENGTH;
+  return Math.min(1, Math.max(MIN_STRENGTH, epdoFactor(sev) / 100));
 }
-export const featureHeatWeight = (f) => heatWeight(collisionSeverity((f && f.properties) || {}));
+export const featureHeatWeight = (f, basis) => heatWeight(collisionSeverity((f && f.properties) || {}), basis);
+// leaflet-heat's floor for a blob's opacity: low in severity mode, so light collisions stay light
+export const heatMinOpacity = (basis) => (heatBasisOf(basis) === "severity" ? MIN_STRENGTH : 0.05);
 
 const hexToRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
@@ -38,14 +59,14 @@ export function gradientLut(stops = HEAT_GRADIENT) {
 }
 
 // The collisions to stamp: pixel position and weight, leaving out any that are well off the map.
-export function heatPoints(features, view, project, margin = HEAT_RADIUS + HEAT_BLUR) {
+export function heatPoints(features, view, project, { margin = HEAT_RADIUS + HEAT_BLUR, basis } = {}) {
   const out = [];
   features.forEach(f => {
     const c = f?.geometry?.coordinates;
     if (!c || c.length < 2) return;
     const [x, y] = project(c[1], c[0], view);
     if (x < -margin || y < -margin || x > view.width + margin || y > view.height + margin) return;
-    out.push({ x, y, w: featureHeatWeight(f) });
+    out.push({ x, y, w: featureHeatWeight(f, basis) });
   });
   return out;
 }
@@ -86,7 +107,7 @@ export function drawHeat(ctx, deps, { points, W, H, dpr = 2, radius = HEAT_RADIU
   sc.beginPath(); sc.arc(r - far, r - far, radius * dpr, 0, 2 * Math.PI); sc.closePath(); sc.fill();
 
   points.forEach(p => {
-    lc.globalAlpha = Math.max(0.05, Math.min(1, p.w));
+    lc.globalAlpha = Math.max(MIN_STRENGTH, Math.min(1, p.w));
     lc.drawImage(stamp, p.x * dpr - r, p.y * dpr - r);
   });
   lc.globalAlpha = 1;

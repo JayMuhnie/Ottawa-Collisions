@@ -8,6 +8,7 @@ import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import { Icon } from "./icons";
+import { DEFAULT_HEAT_BASIS } from "./heat";
 import {
   collisionSeverity, SEVERITY_ORDER, SEVERITY_COLORS,
   fetchDataYears,
@@ -81,6 +82,7 @@ export default function App() {
 
   // Shared UI state
   const [showHeatmap, setShowHeatmap] = useState(false);
+  const [heatBasis, setHeatBasis] = useState(DEFAULT_HEAT_BASIS);       // frequency | severity
   const [highlightGeoId, setHighlightGeoId] = useState(null);
   const [filters, setFilters] = useState({ years: [], types: [], severity: [], involvement: [] });
   const [excludedGeoIds, setExcludedGeoIds] = useState(new Set());
@@ -774,6 +776,7 @@ export default function App() {
             theme={theme}
             radiusKm={radiusKm}
             showHeatmap={showHeatmap}
+            heatBasis={heatBasis}
             highlightGeoId={highlightGeoId}
             drawMode={drawMode}
             onPolygonComplete={handlePolygonComplete}
@@ -859,7 +862,17 @@ export default function App() {
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-dim)" }}>
                 <span>Low</span><span>High</span>
               </div>
-              <div style={{ marginTop: 6, fontSize: 9, color: "var(--text-dim)" }}>Fatal weighted higher</div>
+              <div role="radiogroup" aria-label="Heatmap basis" style={{ display: "flex", marginTop: 8, border: "1px solid var(--border)", borderRadius: 5, overflow: "hidden" }}>
+                {[["frequency", "Collisions", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "Severity-weighted", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
+                  <button key={id} role="radio" aria-checked={heatBasis === id} data-heat-basis={id} title={tip} onClick={() => setHeatBasis(id)} style={{
+                    flex: 1, border: "none", padding: "3px 7px", fontSize: 10, cursor: "pointer", whiteSpace: "nowrap",
+                    background: heatBasis === id ? "var(--accent, #0078C8)" : "transparent", color: heatBasis === id ? "#fff" : "var(--text-dim)",
+                  }}>{label}</button>
+                ))}
+              </div>
+              <div style={{ marginTop: 6, fontSize: 9, color: "var(--text-dim)", maxWidth: 150 }}>
+                {heatBasis === "severity" ? "Fatal and major count 100, minor 10, property damage only 1" : "Every collision counts the same"}
+              </div>
             </div>
           )}
 

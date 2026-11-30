@@ -1,19 +1,53 @@
 import { describe, it, expect } from "vitest";
-import { heatWeight, featureHeatWeight, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
-import { renderStaticMap, HEAT_LEGEND_TITLE } from "../src/staticMap.js";
+import { heatWeight, featureHeatWeight, heatBasisOf, heatMinOpacity, epdoFactor, EPDO_FACTORS, DEFAULT_HEAT_BASIS, gradientLut, colorize, heatPoints, drawHeat, HEAT_GRADIENT } from "../src/heat.js";
+import { renderStaticMap, HEAT_LEGEND_TITLE, HEAT_LEGEND_NOTES } from "../src/staticMap.js";
 import { makeFeature, mulberry32, destination } from "./helpers/dataset.js";
+
+describe("heat basis", () => {
+  const SEVS = ["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)", "Property Damage Only", "Non-Reportable", "Unknown"];
+  it("defaults to frequency, and anything unrecognised means frequency", () => {
+    expect(DEFAULT_HEAT_BASIS).toBe("frequency");
+    expect([undefined, null, "", "bogus", 3, "frequency"].map(heatBasisOf)).toEqual(Array(6).fill("frequency"));
+    expect(heatBasisOf("severity")).toBe("severity");
+  });
+  it("frequency: every collision weighs the same whatever its severity, and with no basis given", () => {
+    const w = SEVS.map((x) => heatWeight(x, "frequency"));
+    expect(new Set(w).size).toBe(1);
+    expect(SEVS.map((x) => heatWeight(x))).toEqual(w);
+  });
+  it("severity: follows the EPDO factors, 100/100/10/1 (one fatal = 100 property-damage collisions)", () => {
+    expect(EPDO_FACTORS).toMatchObject({ "Fatal": 100, "Major Injury": 100, "Minor/Minimal Injury": 10, "Property Damage Only": 1 });
+    expect(epdoFactor("Fatal") / epdoFactor("Property Damage Only")).toBe(100);
+    expect(epdoFactor("something new")).toBe(1);
+    expect(heatWeight("Fatal", "severity") / heatWeight("Property Damage Only", "severity")).toBeCloseTo(100);
+    expect(heatWeight("Minor/Minimal Injury", "severity") / heatWeight("Property Damage Only", "severity")).toBeCloseTo(10);
+  });
+  it("heatMinOpacity is low in severity mode so light collisions stay light", () => {
+    expect(heatMinOpacity("severity")).toBeLessThan(heatMinOpacity("frequency"));
+    expect(heatMinOpacity("severity")).toBeLessThanOrEqual(0.01);
+  });
+  it("heatPoints carries the basis through to each point's weight", () => {
+    const view = { w: 100, h: 100 }, project = () => [10, 10];
+    const fat = makeFeature(1, 45.4, -75.7, { Classification_Of_Accident: "01 - Fatal injury", Max_Injury: "Fatal" });
+    const pdo = makeFeature(2, 45.4, -75.7, { Classification_Of_Accident: "03 - P.D. only", Max_Injury: "None" });
+    const fq = heatPoints([fat, pdo], view, project, { basis: "frequency" }).map((p) => p.w);
+    const sv = heatPoints([fat, pdo], view, project, { basis: "severity" }).map((p) => p.w);
+    expect(fq[0]).toBe(fq[1]);
+    expect(sv[0]).toBeGreaterThan(sv[1] * 50);
+  });
+});
 
 describe("heat weights", () => {
   it("fatal counts most, then major, then minor and unknown-level injuries, then everything else", () => {
-    expect(["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)", "Property Damage Only", "Non-Reportable", "Unknown"].map(heatWeight))
-      .toEqual([1, 0.8, 0.5, 0.5, 0.3, 0.3, 0.3]);
+    expect(["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)", "Property Damage Only", "Non-Reportable", "Unknown"].map((x) => heatWeight(x, "severity")))
+      .toEqual([1, 1, 0.1, 0.1, 0.01, 0.01, 0.01]);
   });
   it("a collision's weight comes from its severity", () => {
     const f = (cls, max) => makeFeature(1, 45.4, -75.7, { Classification_Of_Accident: cls, Max_Injury: max });
-    expect(featureHeatWeight(f("01 - Fatal injury", "Fatal"))).toBe(1);
-    expect(featureHeatWeight(f("02 - Non-fatal injury", "Major"))).toBe(0.8);
-    expect(featureHeatWeight(f("02 - Non-fatal injury", "Minimal"))).toBe(0.5);
-    expect(featureHeatWeight(f("03 - P.D. only", "None"))).toBe(0.3);
+    expect(featureHeatWeight(f("01 - Fatal injury", "Fatal"), "severity")).toBe(1);
+    expect(featureHeatWeight(f("02 - Non-fatal injury", "Major"), "severity")).toBe(1);
+    expect(featureHeatWeight(f("02 - Non-fatal injury", "Minimal"), "severity")).toBe(0.1);
+    expect(featureHeatWeight(f("03 - P.D. only", "None"), "severity")).toBe(0.01);
   });
 });
 
@@ -124,6 +158,24 @@ describe("report map in heat mode", () => {
     expect(deps.calls.fillText).not.toContain("Property Damage Only");
     expect(deps.calls.putImageData).toBe(1);
     expect(deps.calls.arc).toBeLessThanOrEqual(2);              // the selection circle (and the north arrow has none): no per-collision dots
+  });
+  it("the key says which basis is shown: frequency by default, severity when asked", async () => {
+    const run = async (extra) => { const deps = fakeDeps(); const r = await renderStaticMap({ features, boundary, mode: "heat", deps, cartoKey: null, ...extra }); return { r, t: deps.calls.fillText }; };
+    const d = await run({});
+    expect(d.r.heatBasis).toBe("frequency");
+    expect(d.t).toContain(HEAT_LEGEND_NOTES.frequency); expect(d.t).not.toContain(HEAT_LEGEND_NOTES.severity);
+    const s = await run({ heatBasis: "severity" });
+    expect(s.r.heatBasis).toBe("severity");
+    expect(s.t).toContain(HEAT_LEGEND_NOTES.severity); expect(s.t).not.toContain(HEAT_LEGEND_NOTES.frequency);
+    expect((await run({ heatBasis: "nonsense" })).r.heatBasis).toBe("frequency");
+  });
+  it("the report's heat is stamped with equal strength for frequency and by severity for severity", async () => {
+    const mixed = [makeFeature(1, 45.42, -75.7, { Classification_Of_Accident: "01 - Fatal injury", Max_Injury: "Fatal" }),
+      makeFeature(2, 45.4202, -75.7, { Classification_Of_Accident: "03 - P.D. only", Max_Injury: "None" })];
+    const alphas = async (heatBasis) => { const deps = fakeDeps(); await renderStaticMap({ features: mixed, boundary, mode: "heat", heatBasis, deps, cartoKey: null }); return deps.calls.alphas.filter((a) => a > 0 && a <= 1); };
+    const fq = await alphas("frequency"), sv = await alphas("severity");
+    expect(fq).toContain(0.3); expect(fq).not.toContain(0.01);
+    expect(sv).toContain(0.01); expect(sv).not.toContain(0.3);
   });
   it("points mode is unchanged and does no heat work", async () => {
     const deps = fakeDeps();
