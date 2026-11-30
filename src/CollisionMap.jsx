@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
+import { iconSvgString, iconWidth } from "./icons";
 import { cartoLeafletUrls, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
@@ -420,17 +421,18 @@ export default function CollisionMap({
 
         let marker;
         if (hasPed || hasCyc) {
-          const sz = isFatal ? 20 : 16;
-          const pedSvg = `<svg width="${sz}" height="${sz}" viewBox="0 0 11 14" fill="${color}" xmlns="http://www.w3.org/2000/svg"><circle cx="5.5" cy="1.5" r="1.5"/><path d="M3 4.5h5l-1 3H8l1 4H6.5l-.5-2-.5 2H4L5 7.5H4L3 4.5z"/><path d="M3 8l-1 3M8 8l1 3" stroke="${color}" stroke-width="0.8" fill="none" stroke-linecap="round"/></svg>`;
-          const cycSvg = `<svg width="${sz}" height="${sz}" viewBox="0 0 14 11" fill="none" stroke="${color}" stroke-width="1.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><circle cx="2.5" cy="8" r="2.5"/><circle cx="11.5" cy="8" r="2.5"/><path d="M2.5 8 L5 4 L8 5.5 L6 2.5 L9 2.5" stroke-width="1.2"/><path d="M9 2.5 L11.5 8"/><circle cx="9" cy="2" r="0.9" fill="${color}" stroke="none"/></svg>`;
-          const iconHtml = hasPed && hasCyc
-            ? `<div style="display:flex;gap:1px;filter:drop-shadow(0 0 2px ${color});opacity:${isOutOfArea ? 0.5 : 1}">${pedSvg}${cycSvg}</div>`
-            : `<div style="filter:drop-shadow(0 0 2px ${color});opacity:${isOutOfArea ? 0.5 : 1}">${hasPed ? pedSvg : cycSvg}</div>`;
+          const sz = isFatal ? 20 : 16;      // icon height in px
+          const hasBoth = hasPed && hasCyc;
+          const fade = isOutOfArea ? 0.5 : 1;
+          const parts = [hasPed && iconSvgString("pedestrian", { size: sz, color }), hasCyc && iconSvgString("cyclist", { size: sz, color })].filter(Boolean);
+          const iconHtml = `<div style="display:flex;align-items:center;gap:3px;opacity:${fade}">${parts.join("")}</div>`;
+          const wPed = hasPed ? iconWidth("pedestrian", sz) : 0, wCyc = hasCyc ? iconWidth("cyclist", sz) : 0;
+          const totalW = wPed + wCyc + (hasBoth ? 3 : 0);
           marker = L.marker([pos.lat, pos.lng], {
             icon: L.divIcon({
               html: iconHtml,
-              iconSize: [hasPed && hasCyc ? sz * 2 + 2 : sz, sz],
-              iconAnchor: [hasPed && hasCyc ? sz : sz / 2, sz / 2],
+              iconSize: [totalW, sz],
+              iconAnchor: [totalW / 2, sz / 2],
               className: "",
             })
           });

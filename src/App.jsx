@@ -7,6 +7,7 @@ import ExportExcelButton from "./ExportExcelButton";
 import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
+import { Icon } from "./icons";
 import {
   collisionSeverity, SEVERITY_ORDER, SEVERITY_COLORS,
   fetchDataYears,
@@ -827,10 +828,10 @@ export default function App() {
               ))}
               <div style={{ borderTop: `1px solid ${border}`, marginTop: 6, paddingTop: 6 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 3 }}>
-                  <svg width="11" height="14" viewBox="0 0 11 14" fill="var(--green)" style={{display:"inline",verticalAlign:"middle",marginRight:6}}><circle cx="5.5" cy="1.5" r="1.5"/><path d="M3 4.5h5l-1 3H8l1 4H6.5l-.5-2-.5 2H4L5 7.5H4L3 4.5z"/></svg><span style={{ color: "var(--green)" }}>Pedestrian involved</span>
+                  <Icon kind="pedestrian" size={13} color="var(--green)" style={{ marginRight: 6 }} /><span style={{ color: "var(--green)" }}>Pedestrian involved</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
-                  <svg width="14" height="11" viewBox="0 0 14 11" fill="none" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" style={{display:"inline",verticalAlign:"middle",marginRight:6}}><circle cx="2.5" cy="8" r="2.5"/><circle cx="11.5" cy="8" r="2.5"/><path d="M2.5 8 L5 4 L8 5.5 L6 2.5 L9 2.5" strokeWidth="1.1"/><path d="M9 2.5 L11.5 8"/><circle cx="9" cy="2" r="0.9" fill="var(--green)" stroke="none"/></svg><span style={{ color: "var(--green)" }}>Cyclist involved</span>
+                  <Icon kind="cyclist" size={12} color="var(--green)" style={{ marginRight: 6 }} /><span style={{ color: "var(--green)" }}>Cyclist involved</span>
                 </div>
                 {outOfAreaSet.size > 0 && (
                   <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>

@@ -28,22 +28,6 @@ export const REPORT_THEMES = {
 
 // ── Monochromatic SVG icons ──────────────────────────────────────────
 const Icon = {
-  pedestrian: (
-    <svg width="11" height="14" viewBox="0 0 11 14" fill="currentColor" style={{ display: "inline", verticalAlign: "middle" }}>
-      <circle cx="5.5" cy="1.5" r="1.5"/>
-      <path d="M3 4.5h5l-1 3H8l1 4H6.5l-.5-2-.5 2H4L5 7.5H4L3 4.5z"/>
-      <path d="M3 8l-1 3M8 8l1 3" stroke="currentColor" strokeWidth="0.8" fill="none" strokeLinecap="round"/>
-    </svg>
-  ),
-  cyclist: (
-    <svg width="14" height="11" viewBox="0 0 14 11" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" style={{ display: "inline", verticalAlign: "middle" }}>
-      <circle cx="2.5" cy="8" r="2.5"/>
-      <circle cx="11.5" cy="8" r="2.5"/>
-      <path d="M2.5 8 L5 4 L8 5.5 L6 2.5 L9 2.5" strokeWidth="1.1"/>
-      <path d="M9 2.5 L11.5 8"/>
-      <circle cx="9" cy="2" r="0.9" fill="currentColor" stroke="none"/>
-    </svg>
-  ),
   print: (
     <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline", verticalAlign: "middle", marginRight: 5 }}>
       <rect x="2" y="5" width="9" height="6" rx="1"/>

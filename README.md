@@ -92,6 +92,7 @@ The address bar always holds the current selection, filters and excluded locatio
 - **Filter Locations tab:** tick or untick locations to include or exclude them from the map, stats, report and export. The list follows the map filters; excluded locations stay listed so they can be put back.
 - **Print report:** accent rule under the title, and a footer with the data source and "Page X of Y" (page numbers need a recent Chrome or Edge).
 - **Report preview theme:** the on-screen preview of the report follows the app's light or dark theme (colours are variables in `REPORT_THEMES` in `src/ReportPage.jsx`). Printing and saving as PDF are always black on white.
+- **Pedestrian and cyclist symbols:** collisions involving a pedestrian or cyclist are drawn as simple line figures (`src/icons.jsx`, shared by the map and the legend) in the severity colour with a thin white outline, no glow. Both shown together when both were involved.
 - **Pedestrian and cyclist columns:** in the "All Locations" summary tables (report and Excel) these columns count collisions that are already in the Collisions total. They are never added to it, and a collision involving both is counted once in the total and once in each column. A note under each table says so. Tests: `tests/reportTables.test.js`.
 
 ## Corridor selection
