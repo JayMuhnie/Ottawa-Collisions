@@ -4,7 +4,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell,
 } from "recharts";
-import { CHART_PALETTE, severityLabel, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
+import { CHART_PALETTE, collisionSeverity, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
 import RepeatLocations from "./RepeatLocations";
 import ScreeningPanel from "./ScreeningPanel";
 
@@ -75,7 +75,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
   let pedCount = 0, cycCount = 0, pedFatal = 0, cycFatal = 0;
   props.forEach(p => {
     const { ped, cyc } = involvementFlags(p);
-    const sev = severityLabel(p.Classification_Of_Accident);
+    const sev = collisionSeverity(p);
     if (ped) { pedCount++; if (sev === "Fatal") pedFatal++; }
     if (cyc) { cycCount++; if (sev === "Fatal") cycFatal++; }
   });
@@ -83,7 +83,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
   // Severity
   const severityCounts = {};
   props.forEach((p) => {
-    const sv = severityLabel(p.Classification_Of_Accident);
+    const sv = collisionSeverity(p);
     severityCounts[sv] = (severityCounts[sv] || 0) + 1;
   });
 
@@ -109,7 +109,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
     .slice(0, 8);
 
   const fatal = severityCounts["Fatal"] || 0;
-  const injury = severityCounts["Non-fatal Injury"] || 0;
+  const major = severityCounts["Major Injury"] || 0;
+  const minor = severityCounts["Minor/Minimal Injury"] || 0;         // the City's minimal + minor
+  const injuryUnknown = severityCounts["Injury (level unknown)"] || 0;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -151,13 +153,14 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
         ) : tab === "stats" ? (
           <>
             {/* KPIs */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginBottom: injuryUnknown > 0 ? 4 : 10 }}>
               {[
                 { label: "Total", value: collisions.length, color: "var(--text-strong)" },
                 { label: "Fatal", value: fatal, color: "var(--red)" },
-                { label: "Injury", value: injury, color: "var(--orange)" },
-              ].map(({ label, value, color }) => (
-                <div key={label} style={{ ...S.card, padding: "12px 10px", marginBottom: 0, textAlign: "center" }}>
+                { label: "Major", value: major, color: "var(--orange)" },
+                { label: "Minor", value: minor, color: "var(--yellow)", title: "Minor and minimal injuries" },
+              ].map(({ label, value, color, title }) => (
+                <div key={label} title={title} style={{ ...S.card, padding: "12px 6px", marginBottom: 0, textAlign: "center" }}>
                   <div style={{ ...S.sectionTitle, marginBottom: 4 }}>{label}</div>
                   <div style={{ fontSize: 22, fontWeight: 700, color, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
                     {value.toLocaleString()}
@@ -165,6 +168,12 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                 </div>
               ))}
             </div>
+
+            {injuryUnknown > 0 && (
+              <div style={{ fontSize: 10, color: "var(--text-dim)", marginBottom: 10 }}>
+                {injuryUnknown} injury collision{injuryUnknown === 1 ? " has" : "s have"} no readable Max_Injury, so {injuryUnknown === 1 ? "isn't" : "aren't"} in Major or Minor.
+              </div>
+            )}
 
             {/* Pedestrian / Cyclist KPIs */}
             {(pedCount > 0 || cycCount > 0) && (

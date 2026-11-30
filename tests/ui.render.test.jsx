@@ -14,7 +14,10 @@ describe("filter bar", () => {
   it("years and types are dropdowns, severity stays as chips", () => {
     const html = bar(none);
     expect(html).toContain("Year");
-    expect(html).toContain("Non-fatal Injury");
+    expect(html).toContain("Major Injury");
+    expect(html).toContain("Minor/Minimal Injury");
+    expect(html).not.toContain("Non-fatal Injury");
+    expect(html).not.toContain("level unknown");     // only offered when the data needs it
     expect(html).not.toContain(">2020<");          // the year list is hidden until the dropdown opens
     expect(html).not.toContain("Clear all");        // nothing active yet
   });

@@ -90,6 +90,12 @@ export function decodeState(search) {
 
   const filters = emptyFilters();
   Object.entries(FILTER_KEYS).forEach(([k, param]) => { filters[k] = q.getAll(param).slice(0, 200); });
+  // Links made before injury levels existed used "Non-fatal Injury", which is now Major + Minor/Minimal (+ level unknown)
+  if (filters.severity.includes("Non-fatal Injury")) {
+    const rest = filters.severity.filter(v => v !== "Non-fatal Injury");
+    ["Major Injury", "Minor/Minimal Injury", "Injury (level unknown)"].forEach(v => { if (!rest.includes(v)) rest.push(v); });
+    filters.severity = rest;
+  }
   const excluded = q.getAll("x").slice(0, 2000);
   return { boundary, filters, excluded };
 }

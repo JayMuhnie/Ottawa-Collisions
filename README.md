@@ -8,7 +8,7 @@ A research-grade traffic collision analysis tool for city planners, built on Ott
 - 🔍 Address/intersection search (Nominatim geocoding)
 - 📍 Click-anywhere-on-map querying with adjustable radius (250m / 500m / 1km / 2km)
 - 📊 Live stats panel:
-  - Total / Fatal / Injury KPIs
+  - Total / Fatal / Major / Minor KPIs
   - Severity breakdown pie chart
   - Year-over-year trend line (2017–2024)
   - Collision type horizontal bar chart
@@ -105,7 +105,7 @@ The side panel opens on **Collision Patterns**. These are the collision criteria
 | Criterion | Rule |
 |---|---|
 | VRU | Any collision involving a pedestrian or cyclist |
-| Fatal | Any fatal collision. The City's data has no "major injury" class, so non-fatal injuries are shown but do not flag |
+| Fatal/Major | Any fatal or major-injury collision, from `Max_Injury`. Minor and minimal injuries are counted and shown but do not flag |
 | Impact | 5 or more head-on ("approaching"), angle or turning-movement collisions, **of any one type** |
 | Rear/Side | 10 or more rear-end or sideswipe collisions, of any one type |
 
@@ -113,3 +113,22 @@ The side panel opens on **Collision Patterns**. These are the collision criteria
 - **Counting:** every impact type is counted on its own, so 5 angle collisions flag but 3 angle + 2 turning do not.
 - **Filters:** the map filters (severity, type, involvement, or a year selection other than the last 5 years of data) do not apply to this tab, because the rules need every collision at a location. Locations excluded on the Filter Locations tab are left out.
 - **Tests:** `tests/screening.test.js` covers each threshold edge (4 vs 5, 9 vs 10), the window edges (including jumping over the missing 2023), grouping and ranking, and compares everything against an independent calculation on synthetic data.
+
+## Injury levels
+
+Severity everywhere in the app (map colours, filter, legend, Stats, Collision Patterns, report and Excel summary tables) comes from one function, `collisionSeverity()` in `src/utils.js`. It uses the City's `Max_Injury` column, the highest injury level in the collision, together with the classification:
+
+| Shown as | When |
+|---|---|
+| Fatal | `Max_Injury` is fatal, or the classification is fatal |
+| Major Injury | `Max_Injury` is major |
+| Minor/Minimal Injury | `Max_Injury` is minor or minimal (grouped for reporting) |
+| Injury (level unknown) | classified as an injury, but `Max_Injury` is blank or not readable. Only offered when some collision needs it |
+| Property Damage Only / Non-Reportable / Unknown | from the classification |
+
+- If `Max_Injury` and the classification disagree, the more serious one wins.
+- Only `Max_Injury` is used for reporting. The `num_of_major`, `num_of_minor` etc. counts are not used.
+- The raw data is not changed: the Excel Collisions sheet still carries every raw column.
+- `Max_Injury` is read by its words ("Major", "03 - Major", "MAJOR INJURY"). A bare number is not guessed at. If values can't be read, or the column is missing, the Collision Patterns tab says so and lists them.
+- Old shared links with the severity "Non-fatal Injury" open as Major + Minor/Minimal (+ level unknown).
+- Tests: `tests/severity.test.jsx`.

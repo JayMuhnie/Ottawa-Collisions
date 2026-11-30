@@ -1,8 +1,10 @@
 // The severity x collision-type table, as plain data. Used by the on-screen/print report AND the Excel
 // export, so the two can never disagree.
-import { severityLabel, collisionTypeLabel, involvementFlags } from "./utils.js";
+import { collisionSeverity, SEVERITY_ORDER, collisionTypeLabel, involvementFlags } from "./utils.js";
 
-export const SEV_ORDER = ["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable", "Unknown"];
+// Fatal, Major Injury, Minor/Minimal Injury (the City's minimal + minor), then no-injury classes.
+// "Injury (level unknown)" only gets a row if some collision has no readable Max_Injury.
+export const SEV_ORDER = SEVERITY_ORDER;
 
 // Sorted list of collision types present (Unknown last)
 export function getTypes(features) {
@@ -18,7 +20,7 @@ export function buildCrossTab(features, types) {
   const bySev = {};
   features.forEach(f => {
     const p = f.properties || {};
-    const sev = severityLabel(p.Classification_Of_Accident);
+    const sev = collisionSeverity(p);
     const typ = collisionTypeLabel(p.Initial_Impact_Type);
     const { ped, cyc } = involvementFlags(p);
     const r = bySev[sev] || (bySev[sev] = { sev, counts: {}, ped: 0, cyc: 0, total: 0 });

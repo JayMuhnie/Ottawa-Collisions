@@ -2,7 +2,7 @@
 // the collisions drawn on top. It is drawn here (not copied from the live map) so it looks the same whatever
 // the screen size or zoom, and the pieces that are pure maths are tested without a browser.
 import { bandShapes, segmentBboxes, clampWidth } from "./corridor.js";
-import { SEVERITY_COLORS, severityLabel, getLatLng, OTTAWA_CENTER } from "./utils.js";
+import { SEVERITY_COLORS, SEVERITY_ORDER, collisionSeverity, getLatLng, OTTAWA_CENTER } from "./utils.js";
 import { featureKey } from "./utils.js";
 
 export const TILE = 256, MAX_TILE_Z = 16, MAX_VIEW_Z = 17;
@@ -88,7 +88,7 @@ export function niceScale(mpp, maxPx = 120) {
   return { metres: best, px: best / mpp, label: best >= 1000 ? `${best / 1000} km` : `${best} m` };
 }
 
-const SEV_KEYS = ["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable", "Unknown"];
+const SEV_KEYS = SEVERITY_ORDER;
 
 function defaultDeps() {
   return {
@@ -151,19 +151,19 @@ function drawScene(ctx, deps, { view, features, boundary, outOfAreaKeys, tiles, 
     ctx.setLineDash([]);
   }
 
-  // ── collisions (fatal last so they sit on top) ──
+  // ── collisions (the most serious last so they sit on top) ──
   const present = new Set();
   const dots = features.map(f => {
     const pos = getLatLng(f);
     if (!pos) return null;
-    const sev = severityLabel((f.properties || {}).Classification_Of_Accident);
+    const sev = collisionSeverity(f.properties || {});
     present.add(sev);
     const [x, y] = project(pos.lat, pos.lng, view);
     return { x, y, sev, out: outOfAreaKeys?.has(featureKey(f)) };
-  }).filter(Boolean).sort((a, b) => (a.sev === "Fatal") - (b.sev === "Fatal"));
+  }).filter(Boolean).sort((a, b) => SEV_KEYS.indexOf(b.sev) - SEV_KEYS.indexOf(a.sev));
   dots.forEach(d => {
     if (d.x < -8 || d.y < -8 || d.x > W + 8 || d.y > H + 8) return;
-    const r = d.sev === "Fatal" ? 5 : 3.2;
+    const r = d.sev === "Fatal" ? 5 : d.sev === "Major Injury" ? 4 : 3.2;
     ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 2 * Math.PI);
     ctx.fillStyle = SEVERITY_COLORS[d.sev] || "#95a5a6"; ctx.fill();
     ctx.lineWidth = 0.9; ctx.strokeStyle = "#ffffff"; ctx.stroke();

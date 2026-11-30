@@ -10,7 +10,8 @@ const TYPE = {
   head: "01 - Approaching", angle: "02 - Angle", rear: "03 - Rear end", side: "04 - Sideswipe",
   turn: "05 - Turning movement", smv: "07 - SMV other",
 };
-const SEV = { fatal: "01 - Fatal injury", injury: "02 - Non-fatal injury", pdo: "03 - P.D. only" };
+const SEV = { fatal: "01 - Fatal injury", major: "02 - Non-fatal injury", minor: "02 - Non-fatal injury", minimal: "02 - Non-fatal injury", unknown: "02 - Non-fatal injury", pdo: "03 - P.D. only" };
+const MAX = { fatal: "Fatal", major: "Major", minor: "Minor", minimal: "Minimal", unknown: null, pdo: "None" };
 
 // one collision at location `geo`
 function rec(geo, year, { type = "angle", sev = "pdo", ped = 0, cyc = 0, name } = {}) {
@@ -20,6 +21,7 @@ function rec(geo, year, { type = "angle", sev = "pdo", ped = 0, cyc = 0, name } 
     Accident_Year: year,
     Initial_Impact_Type: TYPE[type],
     Classification_Of_Accident: SEV[sev],
+    Max_Injury: MAX[sev],
     num_of_pedestrians: ped || null,
     num_of_bicycles: cyc || null,
   });
@@ -59,8 +61,8 @@ describe("window = the last N years that have data", () => {
   });
   it("a fatal collision just outside the window does not flag, a longer window does", () => {
     const f = [rec("0001", 2018, { sev: "fatal" }), rec("0001", 2022)];
-    expect(only(screen(f)).criteria.fatal.met).toBe(false);
-    expect(only(screen(f, { windowYears: 10 })).criteria.fatal.met).toBe(true);
+    expect(only(screen(f)).criteria.severe.met).toBe(false);
+    expect(only(screen(f, { windowYears: 10 })).criteria.severe.met).toBe(true);
     expect(only(screen(f, { windowYears: 3 })).counts.total).toBe(1);   // 3 years of data = 2021, 2022, 2024
     expect(screen([rec("0001", 2020)], { windowYears: 3 }).locations).toHaveLength(0);
   });
@@ -159,16 +161,37 @@ describe("criterion 1: vulnerable road users", () => {
   });
 });
 
-describe("criterion 2: fatal", () => {
+describe("criterion 2: fatal or major injury", () => {
   it("one fatal collision flags", () => {
     const loc = only(screen([rec("0001", 2024, { sev: "fatal" })]));
-    expect(loc.criteria.fatal).toEqual({ met: true, count: 1 });
+    expect(loc.criteria.severe).toEqual({ met: true, count: 1 });
   });
-  it("non-fatal injuries are counted but do not flag", () => {
-    const loc = only(screen(many(6, "0001", 2024, { sev: "injury", type: "smv" })));
-    expect(loc.criteria.fatal.met).toBe(false);
-    expect(loc.counts.injury).toBe(6);
+  it("one major-injury collision flags", () => {
+    const loc = only(screen([rec("0001", 2024, { sev: "major", type: "smv" })]));
+    expect(loc.criteria.severe).toEqual({ met: true, count: 1 });
+    expect(loc.counts).toMatchObject({ fatal: 0, major: 1 });
+    expect(loc.flagged).toBe(true);
+  });
+  it("fatal and major add up in the criterion count", () => {
+    const loc = only(screen([rec("0001", 2024, { sev: "fatal", type: "smv" }), rec("0001", 2024, { sev: "major", type: "smv" }), rec("0001", 2024, { sev: "major", type: "smv" })]));
+    expect(loc.criteria.severe.count).toBe(3);
+    expect(loc.counts).toMatchObject({ fatal: 1, major: 2 });
+  });
+  it("minor and minimal injuries are counted but do not flag", () => {
+    const loc = only(screen([...many(4, "0001", 2024, { sev: "minor", type: "smv" }), ...many(3, "0001", 2024, { sev: "minimal", type: "smv" })]));
+    expect(loc.criteria.severe.met).toBe(false);
+    expect(loc.counts).toMatchObject({ minor: 4 + 3, major: 0, fatal: 0 });
     expect(loc.flagged).toBe(false);
+  });
+  it("an injury with no readable Max_Injury is counted as level unknown and does not flag", () => {
+    const loc = only(screen(many(6, "0001", 2024, { sev: "unknown", type: "smv" })));
+    expect(loc.counts).toMatchObject({ injuryUnknown: 6, major: 0, minor: 0 });
+    expect(loc.criteria.severe.met).toBe(false);
+  });
+  it("a fatal classification flags even if Max_Injury is blank", () => {
+    const f = rec("0001", 2024, { sev: "fatal", type: "smv" });
+    f.properties.Max_Injury = null;
+    expect(only(screen([f])).criteria.severe.met).toBe(true);
   });
 });
 
@@ -254,7 +277,8 @@ function oracle(features, dataYears, n) {
     const o = out.get(gid);
     o.total++;
     if (Number(p.num_of_pedestrians) > 0 || Number(p.num_of_bicycles) > 0) o.vru++;
-    if (/^01/.test(String(p.Classification_Of_Accident))) o.fatal++;
+    if (/^01/.test(String(p.Classification_Of_Accident)) || /fatal/i.test(String(p.Max_Injury))) o.fatal++;
+    else if (/major/i.test(String(p.Max_Injury))) o.fatal++;      // criterion 2 counts fatal and major together
     const t = String(p.Initial_Impact_Type);
     if (/approaching/i.test(t)) o.head++;
     else if (/angle/i.test(t)) o.angle++;
@@ -280,7 +304,7 @@ function compare(features, dataYears, n) {
     const o = want.get(loc.key.replace(/^gid:/, ""));
     expect(o, loc.key).toBeDefined();
     expect(loc.counts.total, loc.key).toBe(o.total);
-    expect([loc.criteria.vru.met, loc.criteria.fatal.met, loc.criteria.impact.met, loc.criteria.rear.met], loc.key)
+    expect([loc.criteria.vru.met, loc.criteria.severe.met, loc.criteria.impact.met, loc.criteria.rear.met], loc.key)
       .toEqual([o.c1, o.c2, o.c3, o.c4]);
     expect(loc.metCount, loc.key).toBe(o.met);
   }
@@ -301,7 +325,7 @@ describe("against an independent calculation", () => {
         for (let k = 0; k < n; k++) {
           const year = YEARS_WITH_GAP[Math.floor(rnd() * YEARS_WITH_GAP.length)];
           feats.push(rec(geo, year, {
-            type, sev: rnd() < 0.01 ? "fatal" : rnd() < 0.2 ? "injury" : "pdo",
+            type, sev: rnd() < 0.01 ? "fatal" : rnd() < 0.02 ? "major" : rnd() < 0.2 ? "minor" : "pdo",
             ped: rnd() < 0.01 ? 1 : 0, cyc: rnd() < 0.01 ? 1 : 0,
           }));
         }

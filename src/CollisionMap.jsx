@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
-import { OTTAWA_CENTER, SEVERITY_COLORS, severityLabel, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
+import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
 export default function CollisionMap({
   collisions, onMapClick, searchMarker, radiusKm,
@@ -375,8 +375,8 @@ export default function CollisionMap({
       collisions.forEach(f => {
         const pos = getLatLng(f);
         if (!pos) return;
-        const sev = severityLabel((f.properties || {}).Classification_Of_Accident);
-        pts.push([pos.lat, pos.lng, sev === "Fatal" ? 1.0 : sev === "Non-fatal Injury" ? 0.6 : 0.3]);
+        const sev = collisionSeverity(f.properties || {});
+        pts.push([pos.lat, pos.lng, sev === "Fatal" ? 1.0 : sev === "Major Injury" ? 0.8 : (sev === "Minor/Minimal Injury" || sev === "Injury (level unknown)") ? 0.5 : 0.3]);
       });
       const buildHeat = () => {
         if (window.L?.heatLayer && pts.length > 0) {
@@ -393,7 +393,7 @@ export default function CollisionMap({
         const pos = getLatLng(feature);
         if (!pos) return;
         const p = feature.properties || {};
-        const sev = severityLabel(p.Classification_Of_Accident);
+        const sev = collisionSeverity(p);
         const color = SEVERITY_COLORS[sev] || "#95a5a6";
         const isFatal = sev === "Fatal";
         const involvement = involvementLabel(p);
@@ -438,6 +438,7 @@ export default function CollisionMap({
           <div style="font-family:'Franklin Gothic Book','Franklin Gothic Medium','ITC Franklin Gothic','Arial Narrow',Arial,sans-serif;font-size:12px;min-width:200px;line-height:1.8">
             ${outOfAreaLine}
             <div style="color:${color};font-weight:700;font-size:13px;margin-bottom:4px">${sev}</div>
+            ${maxInjuryRaw(p) ? `<div>Max injury: ${String(maxInjuryRaw(p)).replace(/</g, "&lt;")}</div>` : ""}
             <div>${p.Accident_Date || "N/A"}</div>
             <div>${p.Location || "N/A"}</div>
             <div>${collisionTypeLabel(p.Initial_Impact_Type)}</div>
@@ -461,7 +462,7 @@ export default function CollisionMap({
     matching.forEach(f => {
       const pos = getLatLng(f);
       if (!pos) return;
-      const sev = severityLabel((f.properties || {}).Classification_Of_Accident);
+      const sev = collisionSeverity(f.properties || {});
       L.circleMarker([pos.lat, pos.lng], {
         radius: 10, fillColor: SEVERITY_COLORS[sev] || "#95a5a6",
         color: "#fff", weight: 2, opacity: 1, fillOpacity: 0.95,

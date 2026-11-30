@@ -76,11 +76,18 @@ describe("Summary sheet", () => {
   });
   it("severity table totals match an independent count of the raw codes", () => {
     const rows = cells();
-    const raw = { "Non-fatal Injury": /^02/, "Property Damage Only": /^03/, "Non-Reportable": /^04/, Fatal: /^01/ };
+    // counted straight from the raw columns: Max_Injury for injuries, classification for the rest
+    const cls = (re) => (f) => re.test(f.properties.Classification_Of_Accident);
+    const raw = {
+      Fatal: cls(/^01/),
+      "Major Injury": f => cls(/^02/)(f) && /major/i.test(f.properties.Max_Injury),
+      "Minor/Minimal Injury": f => cls(/^02/)(f) && /minor|minimal/i.test(f.properties.Max_Injury),
+      "Property Damage Only": cls(/^03/), "Non-Reportable": cls(/^04/),
+    };
     const head = rows.find(r => r.v[0] === "Severity").v;
     const ti = head.indexOf("Total");
-    Object.entries(raw).forEach(([name, re]) => {
-      const want = data.filter(f => re.test(f.properties.Classification_Of_Accident)).length;
+    Object.entries(raw).forEach(([name, test]) => {
+      const want = data.filter(test).length;
       const row = find(rows, name);
       if (want) expect(row.v[ti]).toBe(want); else expect(row).toBeUndefined();
     });

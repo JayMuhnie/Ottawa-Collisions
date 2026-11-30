@@ -10,7 +10,7 @@
 // Every impact type is counted on its own (5 angle collisions, not 5 of angle + turning + head-on).
 // The window is the last N years that HAVE DATA, so a year the City's layer lacks (2023) is skipped over
 // and the window still holds N years of collisions.
-import { severityLabel, collisionTypeLabel, involvementFlags, extractYear, getAllLocations } from "./utils.js";
+import { collisionSeverity, collisionTypeLabel, involvementFlags, extractYear, getAllLocations } from "./utils.js";
 import { isMidblock, displayName } from "./reportTables.js";
 
 export const DEFAULT_WINDOW_YEARS = 5;
@@ -88,7 +88,7 @@ export function screenLocations(features, { dataYears, windowYears = DEFAULT_WIN
   let collisionsInWindow = 0, outsideWindow = 0;
 
   locations.forEach(loc => {
-    const counts = { total: 0, ped: 0, cyc: 0, vru: 0, fatal: 0, injury: 0, types: {} };
+    const counts = { total: 0, ped: 0, cyc: 0, vru: 0, fatal: 0, major: 0, minor: 0, injuryUnknown: 0, types: {} };
     let outside = 0;
     loc.features.forEach(f => {
       const p = f.properties || {};
@@ -100,9 +100,11 @@ export function screenLocations(features, { dataYears, windowYears = DEFAULT_WIN
       if (flags.ped) counts.ped++;
       if (flags.cyc) counts.cyc++;
       if (flags.ped || flags.cyc) counts.vru++;
-      const sev = severityLabel(p.Classification_Of_Accident);
+      const sev = collisionSeverity(p);
       if (sev === "Fatal") counts.fatal++;
-      else if (sev === "Non-fatal Injury") counts.injury++;
+      else if (sev === "Major Injury") counts.major++;
+      else if (sev === "Minor/Minimal Injury") counts.minor++;
+      else if (sev === "Injury (level unknown)") counts.injuryUnknown++;
       const t = collisionTypeLabel(p.Initial_Impact_Type);
       counts.types[t] = (counts.types[t] || 0) + 1;
     });
@@ -112,7 +114,8 @@ export function screenLocations(features, { dataYears, windowYears = DEFAULT_WIN
 
     const criteria = {
       vru: { met: counts.vru >= 1, count: counts.vru },
-      fatal: { met: counts.fatal >= 1, count: counts.fatal },
+      // criterion 2: any fatal or major-injury collision (Max_Injury); minor/minimal injuries do not flag
+      severe: { met: counts.fatal + counts.major >= 1, count: counts.fatal + counts.major },
       impact: groupResult(counts.types, IMPACT_GROUP, IMPACT_THRESHOLD),
       rear: groupResult(counts.types, REAR_GROUP, REAR_THRESHOLD),
     };

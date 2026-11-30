@@ -8,10 +8,12 @@ import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import {
+  collisionSeverity, SEVERITY_ORDER, SEVERITY_COLORS,
   fetchDataYears,
   geocodeAddress, getUniqueYears, getUniqueTypes,
   namedLocationCount, locationFeatureKeys, normalizeLocationKey, saveFileAs,
 } from "./utils";
+import { DEFAULT_SEVERITY_OPTIONS } from "./FilterBar";
 import { encodeState, decodeState, describeState, emptyFilters } from "./shareState";
 import { defaultYearFilter } from "./screening";
 import { selectInRadius, selectInPolygon, selectInCorridors, visibleCollisions, locationListFeatures, makeLatestGuard, outOfAreaKeys } from "./selection";
@@ -100,6 +102,12 @@ export default function App() {
   const defaultYears = useMemo(() => defaultYearFilter(dataYears, collisions), [dataYears, collisions]);
 
   const allYears = useMemo(() => getUniqueYears(collisions), [collisions]);
+  // severities present in this selection; "Injury (level unknown)" only appears when some collision needs it
+  const severitiesPresent = useMemo(() => new Set(collisions.map(f => collisionSeverity(f.properties || {}))), [collisions]);
+  const severityOptions = useMemo(
+    () => severitiesPresent.has("Injury (level unknown)") ? [...DEFAULT_SEVERITY_OPTIONS.slice(0, 3), "Injury (level unknown)", ...DEFAULT_SEVERITY_OPTIONS.slice(3)] : DEFAULT_SEVERITY_OPTIONS,
+    [severitiesPresent]
+  );
   const allTypes = useMemo(() => getUniqueTypes(collisions), [collisions]);
   const filteredCollisions = useMemo(
     () => visibleCollisions(collisions, filters, excludedGeoIds),
@@ -743,6 +751,7 @@ export default function App() {
           allYears={allYears}
           defaultYears={defaultYears}
           allTypes={allTypes}
+          severityOptions={severityOptions}
           filters={filters}
           onFiltersChange={setFilters}
           showHeatmap={showHeatmap}
@@ -809,7 +818,7 @@ export default function App() {
                 background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer",
                 fontSize: 10, letterSpacing: "0.1em", padding: "0 0 6px", textTransform: "uppercase",
               }}><span>Legend</span><span aria-hidden="true">▾</span></button>
-              {[["Fatal","#e74c3c"],["Non-fatal Injury","#e67e22"],["Property Damage Only","#3498db"],["Non-Reportable","#8e44ad"],["Unknown","#95a5a6"]].map(([label, color]) => (
+              {SEVERITY_ORDER.filter(k => DEFAULT_SEVERITY_OPTIONS.includes(k) || k === "Unknown" || severitiesPresent.has(k)).map(k => [k, SEVERITY_COLORS[k]]).map(([label, color]) => (
                 <div key={label} style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
                   <div style={{ width: 9, height: 9, borderRadius: "50%", background: color, flexShrink: 0 }} />
                   <span style={{ color: "var(--text)" }}>{label}</span>

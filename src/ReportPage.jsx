@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { severityLabel, collisionTypeLabel, extractYear, involvementFlags, getAllLocations, namedLocationCount } from "./utils";
+import { collisionSeverity, collisionTypeLabel, extractYear, involvementFlags, getAllLocations, namedLocationCount } from "./utils";
 import { summaryTables, mostFrequentLabel, dataPeriodLabel } from "./reportTables";
 import { SEV_ORDER, getTypes, buildCrossTab } from "./crossTab";
 import { renderStaticMap } from "./staticMap";
 import { outOfAreaKeys as computeOutOfArea } from "./selection";
 
 // ── Constants ───────────────────────────────────────────────────────
-const SEV_COLORS  = { "Fatal": "#e74c3c", "Non-fatal Injury": "#e67e22", "Property Damage Only": "#5dade2", "Non-Reportable": "#8e44ad", "Unknown": "#7f8c8d" };
+const SEV_COLORS  = { "Fatal": "#e74c3c", "Major Injury": "#e67e22", "Minor/Minimal Injury": "#f1c40f", "Injury (level unknown)": "#d98c5f", "Property Damage Only": "#5dade2", "Non-Reportable": "#8e44ad", "Unknown": "#7f8c8d" };
 
 // ── Monochromatic SVG icons ──────────────────────────────────────────
 const Icon = {
@@ -299,8 +299,11 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
   // Compute a single global type list from ALL collisions — used by every table
   const globalTypes = useMemo(() => getTypes(collisions), [collisions]);
 
-  const totalFatal  = collisions.filter(f => severityLabel((f.properties || {}).Classification_Of_Accident) === "Fatal").length;
-  const totalInjury = collisions.filter(f => severityLabel((f.properties || {}).Classification_Of_Accident) === "Non-fatal Injury").length;
+  const totalBySev  = (sev) => collisions.filter(f => collisionSeverity(f.properties || {}) === sev).length;
+  const totalFatal  = totalBySev("Fatal");
+  const totalMajor  = totalBySev("Major Injury");
+  const totalMinor  = totalBySev("Minor/Minimal Injury");        // the City's minimal + minor, grouped for reporting
+  const totalInjuryUnknown = totalBySev("Injury (level unknown)");
   const totalPed    = collisions.filter(f => involvementFlags(f.properties || {}).ped).length;
   const totalCyc    = collisions.filter(f => involvementFlags(f.properties || {}).cyc).length;
   const generated   = new Date().toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
@@ -456,18 +459,19 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           </div>
 
           {/* KPI row */}
-          <div style={{ display: "flex", gap: 12, marginTop: 18, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
             {[
               { label: "Total",     value: collisions.length, color: "#e8ecf8" },
               { label: "Fatal",     value: totalFatal,         color: "#e74c3c" },
-              { label: "Injury",    value: totalInjury,        color: "#e67e22" },
+              { label: "Major",     value: totalMajor,         color: "#e67e22" },
+              { label: "Minor",     value: totalMinor,         color: "#f1c40f" },
               { label: "Locations", value: locations.length,   color: "#0078C8" },
               { label: "Ped",       value: totalPed,            color: "#2ecc71" },
               { label: "Cyc",       value: totalCyc,            color: "#2ecc71" },
             ].map(({ label, value, color }) => (
               <div key={label} style={{
                 background: "rgba(255,255,255,0.03)", border: "1px solid #1e2535",
-                borderRadius: 8, padding: "10px 16px", minWidth: 90,
+                borderRadius: 8, padding: "10px 12px", flex: "1 1 80px", minWidth: 0, boxSizing: "border-box",
               }}>
                 <div style={{ fontSize: 20, fontWeight: 700, color }}>{value}</div>
                 <div style={{ fontSize: 9, color: "#7a8fa8", letterSpacing: "0.1em", marginTop: 2, textTransform: "uppercase" }}>{label}</div>
@@ -480,6 +484,10 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             {collisions.length} collision{collisions.length !== 1 ? "s" : ""} across {locations.length} named location{locations.length !== 1 ? "s" : ""}
             {groupedCount < collisions.length && (
               <span style={{ color: "#e67e22" }}> · {collisions.length - groupedCount} without location data (included in totals only)</span>
+            )}
+            <span> · Minor includes minimal injuries</span>
+            {totalInjuryUnknown > 0 && (
+              <span style={{ color: "#e67e22" }}> · {totalInjuryUnknown} injury collision{totalInjuryUnknown !== 1 ? "s" : ""} with no readable Max_Injury (shown as "Injury (level unknown)")</span>
             )}
           </div>
         </div>

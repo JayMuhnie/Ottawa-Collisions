@@ -1,12 +1,21 @@
 export const OTTAWA_CENTER = { lat: 45.4215, lng: -75.6972 };
 
+// How serious a collision was, for the map, filters, stats and reports. Built from the City's Max_Injury column
+// (the highest injury level of anyone in the collision) and the collision classification; see collisionSeverity().
+// "Minor/Minimal Injury" groups the City's minimal and minor levels for reporting. The raw columns are not changed.
 export const SEVERITY_COLORS = {
   "Fatal": "#e74c3c",
-  "Non-fatal Injury": "#e67e22",
+  "Major Injury": "#e67e22",
+  "Minor/Minimal Injury": "#f1c40f",
+  "Injury (level unknown)": "#d98c5f",
   "Property Damage Only": "#3498db",
   "Non-Reportable": "#8e44ad",
   "Unknown": "#95a5a6",
 };
+export const SEVERITY_ORDER = ["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)", "Property Damage Only", "Non-Reportable", "Unknown"];
+// every severity that means someone was hurt (fatal included)
+export const INJURY_SEVERITIES = ["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)"];
+export const isInjurySeverity = (sev) => INJURY_SEVERITIES.includes(sev);
 
 export const CHART_PALETTE = [
   "#00b4d8", "#0077b6", "#48cae4",
@@ -253,6 +262,69 @@ export function severityLabel(val) {
   return "Unknown";
 }
 
+// The City's Max_Injury value -> "fatal" | "major" | "minor" | "minimal" | "none", or null if blank or not recognised.
+// Matches on the words, so "Major", "03 - Major" and "MAJOR INJURY" all work. Bare numbers are NOT guessed at.
+export function injuryLevel(value) {
+  if (value === null || value === undefined) return null;
+  const v = String(value).trim().toUpperCase();
+  if (!v || /\bNON[-\s]?FATAL\b/.test(v)) return null;
+  if (v.includes("FATAL")) return "fatal";
+  if (v.includes("MAJOR")) return "major";
+  if (v.includes("MINIMAL")) return "minimal";
+  if (v.includes("MINOR")) return "minor";
+  if (/\bNONE\b|\bNO INJUR|\bNIL\b|\bUNINJURED\b|\bNOT INJURED\b/.test(v)) return "none";
+  return null;
+}
+
+// the raw Max_Injury value of a record (undefined if the record has no such column)
+export function maxInjuryRaw(props) {
+  const key = Object.keys(props || {}).find(k => /^max_?injury$/i.test(k));
+  return key === undefined ? undefined : props[key];
+}
+
+// One severity per collision, from its highest injury level (Max_Injury) and its classification.
+// If the two disagree the more serious one wins, so a collision is never understated.
+//   Fatal | Major Injury | Minor/Minimal Injury | Injury (level unknown) | Property Damage Only | Non-Reportable | Unknown
+// "Injury (level unknown)" = classified as an injury but Max_Injury is blank or unreadable (kept visible, never guessed).
+export function collisionSeverity(props) {
+  const cls = severityLabel((props || {}).Classification_Of_Accident);
+  const level = injuryLevel(maxInjuryRaw(props));
+  if (level === "fatal" || cls === "Fatal") return "Fatal";
+  if (level === "major") return "Major Injury";
+  if (level === "minor" || level === "minimal") return "Minor/Minimal Injury";
+  if (cls === "Non-fatal Injury") return "Injury (level unknown)";
+  return cls;
+}
+
+// Can the Max_Injury column be read? { hasColumn, unreadable: [{ value, count }] } for a set of records,
+// so the app can say so instead of quietly showing "level unknown".
+export function injuryDataStatus(features) {
+  let withColumn = 0;
+  const bad = new Map();
+  features.forEach(f => {
+    const raw = maxInjuryRaw(f.properties || {});
+    if (raw === undefined) return;
+    withColumn++;
+    const text = raw === null ? "" : String(raw).trim();
+    if (text && injuryLevel(text) === null) bad.set(text, (bad.get(text) || 0) + 1);
+  });
+  return {
+    total: features.length,
+    withColumn,
+    hasColumn: withColumn > 0,
+    unreadable: [...bad].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
+  };
+}
+
+// add one collision to a location's severity counters (pdo = every no-injury or unclassified collision)
+function tallySeverity(loc, sev) {
+  if (sev === "Fatal") loc.fatal++;
+  else if (sev === "Major Injury") loc.major++;
+  else if (sev === "Minor/Minimal Injury") loc.minor++;
+  else if (sev === "Injury (level unknown)") loc.injuryUnknown++;
+  else loc.pdo++;
+}
+
 export function collisionTypeLabel(val) {
   if (!val) return "Unknown";
   const stripped = String(val).replace(/^\d+\s*-\s*/, "").trim();
@@ -346,8 +418,7 @@ export function applyFilters(features, filters) {
       if (!filters.types.includes(t)) return false;
     }
     if (filters.severity.length > 0) {
-      const s = severityLabel(p.Classification_Of_Accident);
-      if (!filters.severity.includes(s)) return false;
+      if (!filters.severity.includes(collisionSeverity(p))) return false;
     }
     if (filters.involvement && filters.involvement.length > 0) {
       const { ped, cyc } = involvementFlags(p);
@@ -414,15 +485,12 @@ export function getAllLocations(features) {
     if (!key) { unnamed.push(f); return; }
 
     if (!locationMap[key]) {
-      locationMap[key] = { key, name: locName || `Geo_ID: ${geoId}`, geoId: geoId || null, features: [], nearbyCount: 0, fatal: 0, injury: 0, pdo: 0 };
+      locationMap[key] = { key, name: locName || `Geo_ID: ${geoId}`, geoId: geoId || null, features: [], nearbyCount: 0, fatal: 0, major: 0, minor: 0, injuryUnknown: 0, pdo: 0 };
     }
     if (locName) locationMap[key].name = locName;
 
     locationMap[key].features.push(f);
-    const sev = severityLabel(p.Classification_Of_Accident);
-    if (sev === "Fatal") locationMap[key].fatal++;
-    else if (sev === "Non-fatal Injury") locationMap[key].injury++;
-    else locationMap[key].pdo++;
+    tallySeverity(locationMap[key], collisionSeverity(p));
   });
 
   // ── Pass 2: snap unnamed records to closest named location ────────
@@ -448,10 +516,7 @@ export function getAllLocations(features) {
       if (bestLoc && bestDist <= SNAP_M) {
         bestLoc.features.push(f);
         bestLoc.nearbyCount++;
-        const sev = severityLabel((f.properties || {}).Classification_Of_Accident);
-        if (sev === "Fatal") bestLoc.fatal++;
-        else if (sev === "Non-fatal Injury") bestLoc.injury++;
-        else bestLoc.pdo++;
+        tallySeverity(bestLoc, collisionSeverity(f.properties || {}));
       }
       // else: truly isolated — omitted from location groups
     });

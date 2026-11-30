@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { severityLabel, collisionTypeLabel, extractYear } from "./utils";
+import { collisionSeverity, SEVERITY_COLORS, collisionTypeLabel, extractYear } from "./utils";
 
 const border = "var(--border)";
 const accent = "var(--accent)";
@@ -55,7 +55,7 @@ function LocationCard({ loc, i, isHighlighted, onHighlight, isExcluded, onToggle
         <div
           onClick={() => { onHighlight(isHighlighted ? null : (loc.key)); if (isRepeat) setExpanded(e => !e); }}
           style={{
-            background: loc.fatal > 0 ? "#e74c3c" : loc.injury > 0 ? "#e67e22" : isRepeat ? "#3498db" : "var(--border-strong)",
+            background: loc.fatal > 0 ? "#e74c3c" : loc.major > 0 ? "#e67e22" : (loc.minor > 0 || loc.injuryUnknown > 0) ? "#f1c40f" : isRepeat ? "#3498db" : "var(--border-strong)",
             borderRadius: 4, padding: "2px 7px",
             fontSize: 12, fontWeight: 700, color: "#fff",
             flexShrink: 0, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
@@ -87,7 +87,9 @@ function LocationCard({ loc, i, isHighlighted, onHighlight, isExcluded, onToggle
       {/* Severity pills */}
       <div style={{ padding: "0 10px 8px 52px", display: "flex", gap: 6, flexWrap: "wrap" }}>
         {loc.fatal > 0 && <span style={{ fontSize: 10, background: "rgba(231,76,60,0.2)", color: "var(--red)", padding: "1px 6px", borderRadius: 3 }}>{loc.fatal} fatal</span>}
-        {loc.injury > 0 && <span style={{ fontSize: 10, background: "rgba(230,126,34,0.2)", color: "var(--orange)", padding: "1px 6px", borderRadius: 3 }}>{loc.injury} injury</span>}
+        {loc.major > 0 && <span style={{ fontSize: 10, background: "rgba(230,126,34,0.2)", color: "var(--orange)", padding: "1px 6px", borderRadius: 3 }}>{loc.major} major</span>}
+        {loc.minor > 0 && <span style={{ fontSize: 10, background: "rgba(241,196,15,0.2)", color: "var(--yellow)", padding: "1px 6px", borderRadius: 3 }} title="Minor and minimal injuries">{loc.minor} minor</span>}
+        {loc.injuryUnknown > 0 && <span style={{ fontSize: 10, background: "rgba(217,140,95,0.2)", color: "#d98c5f", padding: "1px 6px", borderRadius: 3 }} title="Classified as an injury, but Max_Injury is blank or unreadable">{loc.injuryUnknown} injury (level unknown)</span>}
         {loc.pdo > 0 && <span style={{ fontSize: 10, background: "rgba(52,152,219,0.2)", color: "#3498db", padding: "1px 6px", borderRadius: 3 }}>{loc.pdo} PDO</span>}
         {loc.nearbyCount > 0 && <span style={{ fontSize: 10, background: "var(--surface-2)", color: "var(--text-dim)", padding: "1px 6px", borderRadius: 3 }} title="Collisions with no location ID snapped to this intersection by proximity">+{loc.nearbyCount} nearby match{loc.nearbyCount !== 1 ? "es" : ""}</span>}
         <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{years.join(", ")}</span>
@@ -98,8 +100,8 @@ function LocationCard({ loc, i, isHighlighted, onHighlight, isExcluded, onToggle
         <div style={{ borderTop: `1px solid ${border}`, padding: "8px 10px" }}>
           {loc.features.map((f, j) => {
             const p = f.properties || {};
-            const sev = severityLabel(p.Classification_Of_Accident);
-            const sevColors = { "Fatal": "#e74c3c", "Non-fatal Injury": "#e67e22", "Property Damage Only": "#3498db" };
+            const sev = collisionSeverity(p);
+            const sevColors = SEVERITY_COLORS;
             return (
               <div key={j} style={{
                 display: "flex", gap: 8, alignItems: "center",

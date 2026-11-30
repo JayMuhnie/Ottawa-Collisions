@@ -20,6 +20,10 @@ function Chip({ active, onClick, children, color = "var(--accent)", title }) {
   );
 }
 
+// Minor/Minimal groups the City's minimal and minor injury levels. "Injury (level unknown)" is added by the app
+// only when some collision has no readable Max_Injury.
+export const DEFAULT_SEVERITY_OPTIONS = ["Fatal", "Major Injury", "Minor/Minimal Injury", "Property Damage Only", "Non-Reportable"];
+
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 
 // What ticking or unticking one box does. An empty selection means "no filter", which the dropdown SHOWS as
@@ -104,7 +108,7 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
 const linkBtn = { background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: 10, fontFamily: FONT, padding: 0 };
 
 export default function FilterBar({
-  allYears, allTypes, defaultYears = [],
+  allYears, allTypes, defaultYears = [], severityOptions = DEFAULT_SEVERITY_OPTIONS,
   filters, onFiltersChange,
   showHeatmap, onHeatmapToggle,
   filteredCount, totalCount,
@@ -135,7 +139,7 @@ export default function FilterBar({
       <div style={S.group}>
         <span style={S.label}>Severity</span>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {["Fatal", "Non-fatal Injury", "Property Damage Only", "Non-Reportable"].map(opt => (
+          {severityOptions.map(opt => (
             <Chip key={opt} active={filters.severity.includes(opt)} onClick={() => toggleIn("severity", opt)}>{opt}</Chip>
           ))}
         </div>

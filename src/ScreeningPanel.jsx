@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { injuryDataStatus } from "./utils.js";
 import {
   screenLocations, WINDOW_CHOICES, DEFAULT_WINDOW_YEARS,
   IMPACT_GROUP, REAR_GROUP, IMPACT_THRESHOLD, REAR_THRESHOLD, SHORT_TYPE,
@@ -9,7 +10,7 @@ const FONT = "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Go
 
 const CRITERIA = [
   { id: "vru", short: "VRU", color: "var(--green)", title: "Any collision involving a pedestrian or cyclist" },
-  { id: "fatal", short: "Fatal", color: "var(--red)", title: "Any fatal collision" },
+  { id: "severe", short: "Fatal/Major", color: "var(--red)", title: "Any fatal or major-injury collision (highest injury level, Max_Injury)" },
   { id: "impact", short: "Impact", color: "var(--orange)", title: `${IMPACT_THRESHOLD} or more head-on, angle or turning-movement collisions` },
   { id: "rear", short: "Rear/Side", color: "var(--yellow)", title: `${REAR_THRESHOLD} or more rear-end or sideswipe collisions` },
 ];
@@ -33,13 +34,14 @@ function yearRuns(years) {
 // [2023] -> "2023" · [2020, 2023] -> "2020 and 2023"
 const yearList = (ys) => ys.length <= 1 ? ys.join("") : ys.slice(0, -1).join(", ") + " and " + ys[ys.length - 1];
 
-function badgeText(c, result) {
+function badgeText(c, result, counts) {
   if (!result.met) return c.short;
+  if (c.id === "severe") return counts.fatal && counts.major ? `F${counts.fatal} · M${counts.major}` : counts.fatal ? `Fatal ${counts.fatal}` : `Major ${counts.major}`;
   if (c.id === "impact" || c.id === "rear") return `${SHORT_TYPE[result.label]} ${result.count}`;
   return `${c.short} ${result.count}`;
 }
 
-function Badge({ c, result }) {
+function Badge({ c, result, counts }) {
   const met = result.met;
   return (
     <span title={c.title} data-criterion={c.id} data-met={met ? "yes" : "no"} style={{
@@ -47,7 +49,7 @@ function Badge({ c, result }) {
       border: `1px solid ${met ? c.color : "var(--border)"}`,
       color: met ? c.color : "var(--text-dim)", fontWeight: met ? 700 : 400,
       opacity: met ? 1 : 0.6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-    }}>{badgeText(c, result)}</span>
+    }}>{badgeText(c, result, counts)}</span>
   );
 }
 
@@ -67,7 +69,9 @@ function Detail({ loc }) {
     <div style={{ fontSize: 11, color: "var(--text)", padding: "8px 2px 2px", display: "grid", gap: 3 }}>
       <div style={line}><span>Collisions in window</span><span>{c.total}{loc.outside > 0 ? ` (+${loc.outside} earlier)` : ""}</span></div>
       <div style={line}><span>Pedestrian · Cyclist</span><span>{c.ped} · {c.cyc}</span></div>
-      <div style={line}><span>Fatal · Non-fatal injury</span><span>{c.fatal} · {c.injury}</span></div>
+      <div style={line}><span>Fatal · Major injury</span><span>{c.fatal} · {c.major}</span></div>
+      <div style={line}><span>Minor/minimal injury</span><span>{c.minor}</span></div>
+      {c.injuryUnknown > 0 && <div style={line}><span>Injury, level unknown</span><span>{c.injuryUnknown}</span></div>}
       <div style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
       {IMPACT_GROUP.map(t => <TypeLine key={t} label={SHORT_TYPE[t]} count={c.types[t] || 0} threshold={IMPACT_THRESHOLD} />)}
       {REAR_GROUP.map(t => <TypeLine key={t} label={SHORT_TYPE[t]} count={c.types[t] || 0} threshold={REAR_THRESHOLD} />)}
@@ -95,7 +99,7 @@ function Row({ loc, expanded, highlighted, onClick }) {
           </span>
         </div>
         <div style={{ display: "flex", gap: 4 }}>
-          {CRITERIA.map(c => <Badge key={c.id} c={c} result={loc.criteria[c.id]} />)}
+          {CRITERIA.map(c => <Badge key={c.id} c={c} result={loc.criteria[c.id]} counts={loc.counts} />)}
         </div>
       </button>
       {expanded && <Detail loc={loc} />}
@@ -116,6 +120,7 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
     [features, dataYears, windowYears]
   );
   const { window: win, totals } = result;
+  const injuryStatus = useMemo(() => injuryDataStatus(features), [features]);
 
   if (win.years.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--text-dim)", padding: 12, textAlign: "center" }}>No dated collisions to screen.</div>;
@@ -150,9 +155,17 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
         </div>
       </div>
 
+      {features.length > 0 && (!injuryStatus.hasColumn || injuryStatus.unreadable.length > 0) && (
+        <div data-testid="screening-injury-warning" style={{ fontSize: 11, color: "var(--orange)", lineHeight: 1.5, marginBottom: 8 }}>
+          {!injuryStatus.hasColumn
+            ? "No Max_Injury column was found in this data, so major injuries can't be identified and only fatal collisions can flag on severity."
+            : `Max_Injury has values this app can't read: ${injuryStatus.unreadable.slice(0, 5).map(u => `"${u.value}" (${u.count})`).join(", ")}${injuryStatus.unreadable.length > 5 ? ", …" : ""}. Those collisions are counted by their classification only.`}
+        </div>
+      )}
+
       {(!win.fromLayer || filtersActive || totals.undated > 0 || windowYears !== DEFAULT_WINDOW_YEARS) && (
         <div style={{ fontSize: 10, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
-          {filtersActive && <div>Map filters don't apply here: screening uses every year in the window, all severities and all collision types.</div>}
+          {filtersActive && <div>Map filters don't apply here: these results use every year in the window, all severities and all collision types.</div>}
           {!win.fromLayer && <div>Which years the City has data for couldn't be checked, so the years are taken from this selection.</div>}
           {totals.undated > 0 && <div>{totals.undated} collision{totals.undated === 1 ? " has" : "s have"} no year and {totals.undated === 1 ? "is" : "are"} left out.</div>}
           {windowYears !== DEFAULT_WINDOW_YEARS && <div>The 5 and 10 collision thresholds are set for a {DEFAULT_WINDOW_YEARS}-year window.</div>}
@@ -185,7 +198,7 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
           A location (intersection or mid-block segment, as the City classifies it) is flagged if, within the last {win.years.length} years of data, it has any of:
           <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
             <li>Any collision involving a pedestrian or cyclist (VRU)</li>
-            <li>Any fatal collision. The City's data does not separate major from minor injuries, so non-fatal injuries are shown but don't flag</li>
+            <li>Any fatal or major-injury collision, from the highest injury level recorded for the collision (Max_Injury). Minor and minimal injuries are shown but don't flag</li>
             <li>{IMPACT_THRESHOLD} or more head-on, angle or turning-movement collisions of any one type</li>
             <li>{REAR_THRESHOLD} or more rear-end or sideswipe collisions of any one type</li>
           </ul>

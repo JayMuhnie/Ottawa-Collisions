@@ -60,7 +60,7 @@ describe("screening panel", () => {
     expect(h).toContain("VRU 1");
     expect(h.match(/data-criterion=/g)).toHaveLength(8);
     expect(h).toMatch(/data-criterion="impact" data-met="yes"/);
-    expect(h).toMatch(/data-criterion="fatal" data-met="no"/);
+    expect(h).toMatch(/data-criterion="severe" data-met="no"/);
     expect(h).toContain("mid-block");
     expect(h).toContain("Show the 1 locations that didn&#x27;t flag");
   });
@@ -103,7 +103,8 @@ describe("screening panel", () => {
     expect(h).toContain("How locations are flagged");
     expect(h).toContain("5 or more head-on, angle or turning-movement collisions of any one type");
     expect(h).toContain("10 or more rear-end or sideswipe collisions of any one type");
-    expect(h).toContain("does not separate major from minor injuries");
+    expect(h).toContain("fatal or major-injury collision");
+    expect(h).toContain("Minor and minimal injuries are shown but");
     expect(h).toContain("TIA guidelines (2026)");
   });
 });

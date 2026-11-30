@@ -1,5 +1,5 @@
 // Pure calculations for the report's location summary tables (kept out of the React file so they can be tested).
-import { severityLabel, collisionTypeLabel, involvementFlags, extractYear } from "./utils.js";
+import { collisionSeverity, isInjurySeverity, collisionTypeLabel, involvementFlags, extractYear } from "./utils.js";
 
 // The City's naming: intersections are "A @ B (0002250)", mid-block locations are "A btwn B & C (__3Z094A)".
 // Mid-block Geo_IDs start with "__" , so either clue marks a mid-block location.
@@ -22,8 +22,7 @@ export function locationSummary(loc) {
 
   features.forEach(f => {
     const p = f.properties || {};
-    const sev = severityLabel(p.Classification_Of_Accident);
-    if (sev === "Fatal" || sev === "Non-fatal Injury") injury++;
+    if (isInjurySeverity(collisionSeverity(p))) injury++;       // anyone hurt, fatal included
     const flags = involvementFlags(p);
     if (flags.ped) ped++;
     if (flags.cyc) cyc++;

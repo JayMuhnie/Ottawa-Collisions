@@ -156,7 +156,7 @@ describe("filters and exclusion", () => {
   });
 
   it("filters match a brute-force reference", () => {
-    const filters = { years: ["2020", "2021"], types: [], severity: ["Fatal", "Non-fatal Injury"], involvement: [] };
+    const filters = { years: ["2020", "2021"], types: [], severity: ["Fatal", "Major Injury", "Minor/Minimal Injury"], involvement: [] };
     const got = applyFilters(sel.features, filters);
     const ref = sel.features.filter(f => [2020, 2021].includes(Number(f.properties.Accident_Year)) &&
       /^0[12]/.test(f.properties.Classification_Of_Accident));

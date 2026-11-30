@@ -27,6 +27,13 @@ export function destination(lat, lng, bearingDeg, distM) {
 
 const SEV = ["01 - Fatal injury", "02 - Non-fatal injury", "03 - P.D. only", "04 - Non-reportable"];
 const SEV_W = [0.004, 0.17, 0.78, 0.046];
+// classification plus the City's highest-injury column, kept consistent with each other
+const INJURY_LEVELS = ["Major", "Minor", "Minimal"], INJURY_W = [0.15, 0.45, 0.4];
+function severityProps(rnd) {
+  const cls = weighted(rnd, SEV, SEV_W);
+  const Max_Injury = cls.startsWith("01") ? "Fatal" : cls.startsWith("02") ? weighted(rnd, INJURY_LEVELS, INJURY_W) : "None";
+  return { Classification_Of_Accident: cls, Max_Injury };
+}
 const TYPES = ["01 - Approaching", "02 - Angle", "03 - Rear end", "04 - Sideswipe", "05 - Turning movement",
   "06 - SMV unattended vehicle", "07 - SMV other", "99 - Other"];
 const SURF = ["01 - Dry", "02 - Wet", "03 - Loose snow", "04 - Slush", "05 - Packed snow", "06 - Ice"];
@@ -54,6 +61,7 @@ export function makeFeature(oid, lat, lng, extra = {}) {
       Accident_Date: `${year}-06-15`,
       Location: null,
       Classification_Of_Accident: "03 - P.D. only",
+      Max_Injury: "None",
       Initial_Impact_Type: "02 - Angle",
       Road_1_Surface_Condition: "01 - Dry",
       Environment_Condition: "01 - Clear",
@@ -93,7 +101,7 @@ export function makeDataset(seed = 42, nLocations = 500) {
         Geo_ID: geoId,
         Location: name,
         Accident_Year: pick(rnd, YEARS),
-        Classification_Of_Accident: weighted(rnd, SEV, SEV_W),
+        ...severityProps(rnd),
         Initial_Impact_Type: pick(rnd, TYPES),
         Road_1_Surface_Condition: pick(rnd, SURF),
         Environment_Condition: pick(rnd, ENV),
@@ -112,7 +120,7 @@ export function makeDataset(seed = 42, nLocations = 500) {
       Location: k % 2 ? `NAME ONLY RD ${k % 9}` : "",
       Geo_ID: k % 3 ? null : "",
       Accident_Year: pick(rnd, YEARS),
-      Classification_Of_Accident: weighted(rnd, SEV, SEV_W),
+      ...severityProps(rnd),
       Initial_Impact_Type: pick(rnd, TYPES),
     }));
   }
@@ -123,7 +131,7 @@ export function makeDataset(seed = 42, nLocations = 500) {
     else { lat = 45.2 + rnd() * 0.4; lng = -76 + rnd() * 0.55; }
     features.push(makeFeature(oid++, lat, lng, {
       Accident_Year: pick(rnd, YEARS),
-      Classification_Of_Accident: weighted(rnd, SEV, SEV_W),
+      ...severityProps(rnd),
       Initial_Impact_Type: pick(rnd, TYPES),
     }));
   }
