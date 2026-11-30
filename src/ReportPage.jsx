@@ -340,16 +340,21 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
           /* ── Page setup ── */
           @page {
             size: letter portrait;
-            margin: 20mm 18mm 22mm 18mm;
+            margin: 14mm 18mm 22mm 18mm;
             background: #ffffff;
-            /* Footer on every page: data source on the left, page numbers on the right */
+            /* Empty top boxes stop Chrome adding its own date / title header */
+            @top-left { content: ""; }
+            @top-center { content: ""; }
+            @top-right { content: ""; }
+            /* Footer on every page: data source on the left, page numbers on the right.
+               6mm side padding lines them up with the content, which is inset by 6mm. */
             @bottom-left {
               content: "Source: City of Ottawa Open Data, Traffic Collisions · Generated ${generated}";
-              font: 8pt Arial, sans-serif; color: #666666; vertical-align: top; padding-top: 6mm;
+              font: 8pt Arial, sans-serif; color: #666666; vertical-align: top; padding: 6mm 0 0 6mm;
             }
             @bottom-right {
               content: "Page " counter(page) " of " counter(pages);
-              font: 8pt Arial, sans-serif; color: #666666; vertical-align: top; padding-top: 6mm;
+              font: 8pt Arial, sans-serif; color: #666666; vertical-align: top; padding: 6mm 6mm 0 0;
             }
           }
 

@@ -46,6 +46,8 @@ export function installFakeArcgis(features, { maxRecordCount = 1000 } = {}) {
     // per request to prove the app does not depend on it). With orderByFields=OBJECTID it is stable.
     if (q.get("orderByFields") === "OBJECTID") {
       rows = [...rows].sort((a, b) => a.properties.OBJECTID - b.properties.OBJECTID);
+    } else if (q.get("orderByFields") === "Accident_Year DESC") {
+      rows = [...rows].sort((a, b) => Number(b.properties.Accident_Year) - Number(a.properties.Accident_Year));
     } else {
       const k = log.length % Math.max(1, rows.length);
       rows = [...rows.slice(k), ...rows.slice(0, k)].reverse();

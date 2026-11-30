@@ -96,3 +96,19 @@ Choose **~ Corridor**, click along a street, and double-click to finish the line
 
 ## Map in the PDF report
 The report has an **Include map** checkbox in its toolbar (remembered between visits). The map is drawn by `src/staticMap.js`: Esri light-gray tiles, the selection area (circle, polygon or corridor bands), the collisions coloured by severity, a legend, north arrow, scale bar and the Esri credit. It is framed to the selection, so it looks the same on any screen. If the basemap tiles cannot be loaded, the map is still drawn (dots and area on a plain background) and the caption says so. Tests: `tests/staticMap.test.js`. It is not in the Excel export.
+
+## Screening panel
+
+The side panel opens on **Screening**. It checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
+
+| Criterion | Rule |
+|---|---|
+| VRU | Any collision involving a pedestrian or cyclist |
+| Fatal | Any fatal collision. The City's data has no "major injury" class, so non-fatal injuries are shown but do not flag |
+| Impact | 5 or more head-on ("approaching"), angle or turning-movement collisions, **of any one type** |
+| Rear/Side | 10 or more rear-end or sideswipe collisions, of any one type |
+
+- **Window:** the 5 calendar years ending at the latest year in the City's layer (read once from the service, newest record first; if that fails, the newest year in the selection is used and the panel says so). 2023 is not in the City's data, so the panel says "covers 4 of 5 years". `KNOWN_MISSING_YEARS` in `src/screening.js` lists such years. Window options: 3, 5 and 10 years (the thresholds are written for 5).
+- **Counting:** "Each type on its own" is the default. "Types added together" sums the types within a group instead.
+- **Filters:** the map filters (year, severity, type, involvement) do not apply to screening, because the rules need every collision at a location. Locations excluded on the Locations tab are left out.
+- **Tests:** `tests/screening.test.js` covers each threshold edge (4 vs 5, 9 vs 10), the window edges, the 2023 gap, grouping and ranking, and compares everything against an independent calculation on synthetic data.

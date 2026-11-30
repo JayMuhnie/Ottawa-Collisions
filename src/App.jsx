@@ -8,6 +8,7 @@ import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import {
+  fetchLatestDataYear,
   geocodeAddress, getUniqueYears, getUniqueTypes,
   namedLocationCount, locationFeatureKeys, normalizeLocationKey, saveFileAs,
 } from "./utils";
@@ -82,12 +83,25 @@ export default function App() {
   const [showReport, setShowReport] = useState(false);
   const [savedMsg, setSavedMsg] = useState(""); // "" | "saved" | "loaded" | "error"
 
+  // Newest year of data in the whole layer, for the screening window. null until known (or if it can't be read).
+  const [latestYear, setLatestYear] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchLatestDataYear().then(y => { if (!cancelled && y) setLatestYear(y); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   const allYears = useMemo(() => getUniqueYears(collisions), [collisions]);
   const allTypes = useMemo(() => getUniqueTypes(collisions), [collisions]);
   const filteredCollisions = useMemo(
     () => visibleCollisions(collisions, filters, excludedGeoIds),
     [collisions, filters, excludedGeoIds]
   );
+  const screeningFeatures = useMemo(
+    () => visibleCollisions(collisions, emptyFilters(), excludedGeoIds),
+    [collisions, excludedGeoIds]
+  );
+  const filtersActive = filters.years.length + filters.types.length + filters.severity.length + filters.involvement.length > 0;
   const boundary = useMemo(
     () => selectionMode === "radius" && searchMarker
       ? { type: "radius", lat: searchMarker.lat, lng: searchMarker.lng, radiusKm }
@@ -893,12 +907,13 @@ export default function App() {
             collisions={filteredCollisions}
             allCollisions={collisions}
             loading={loading}
-            onHighlightLocation={setHighlightGeoId}
+            onHighlightLocation={(k) => { setHighlightGeoId(k); if (k && narrow) setPanelOpen(false); }}
             highlightGeoId={highlightGeoId}
             excludedGeoIds={excludedGeoIds}
             onExcludedChange={setExcludedGeoIds}
-            boundary={boundary}
-            outOfAreaKeys={outOfAreaSet}
+            screeningFeatures={screeningFeatures}
+            latestYear={latestYear}
+            filtersActive={filtersActive}
           />
         </aside>
       </div>

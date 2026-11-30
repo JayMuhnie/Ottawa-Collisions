@@ -121,6 +121,24 @@ export async function fetchCollisionsInBbox(xmin, ymin, xmax, ymax) {
   });
 }
 
+// The latest year that has data anywhere in the layer (one record, newest year first). Screening needs
+// this so "the last five years of data" does not depend on which small area happens to be selected.
+// Returns null if the service cannot say; the caller then falls back to the selection itself.
+export async function fetchLatestDataYear() {
+  const params = new URLSearchParams({
+    where: "1=1",
+    outFields: "Accident_Year",
+    returnGeometry: "false",
+    orderByFields: "Accident_Year DESC",
+    resultRecordCount: "1",
+    f: "geojson",
+  });
+  const res = await fetch(`${PROXY}?${params.toString()}`);
+  const data = await parseArcgisResponse(res);
+  const y = parseInt(data.features?.[0]?.properties?.Accident_Year, 10);
+  return Number.isInteger(y) && y >= 2017 && y <= 2100 ? y : null;
+}
+
 // Fetch all collisions citywide that share a Geo_ID with any feature in the given set.
 export async function fetchCollisionsByGeoIds(geoIds) {
   if (!geoIds || geoIds.length === 0) return [];

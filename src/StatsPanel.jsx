@@ -2,10 +2,11 @@ import { useState } from "react";
 import {
   BarChart, Bar, LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell, Legend,
+  ResponsiveContainer, Cell,
 } from "recharts";
-import { SEVERITY_COLORS, CHART_PALETTE, severityLabel, collisionTypeLabel, extractYear, getAllLocations, involvementFlags, environmentCondition } from "./utils";
+import { CHART_PALETTE, severityLabel, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
 import RepeatLocations from "./RepeatLocations";
+import ScreeningPanel from "./ScreeningPanel";
 
 const S = {
   card: {
@@ -34,10 +35,10 @@ const tooltipStyle = {
 const accent = "var(--accent)";
 const border = "var(--border)";
 
-const TABS = ["Stats", "Locations"];
+const TABS = ["Screening", "Stats", "Locations"];
 
-export default function StatsPanel({ collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, boundary, outOfAreaKeys }) {
-  const [tab, setTab] = useState("Stats");
+export default function StatsPanel({ collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, latestYear, filtersActive }) {
+  const [tab, setTab] = useState("Screening");
 
   if (loading) {
     return (
@@ -49,7 +50,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
     );
   }
 
-  if (!collisions.length) {
+  if (!(allCollisions || collisions).length) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: 24 }}>
         <div style={{ textAlign: "center", color: "var(--text-dim)" }}>
@@ -77,12 +78,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
   // Severity
   const severityCounts = {};
   props.forEach((p) => {
-    const s = severityLabel(p.Classification_Of_Accident);
-    severityCounts[s] = (severityCounts[s] || 0) + 1;
+    const sv = severityLabel(p.Classification_Of_Accident);
+    severityCounts[sv] = (severityCounts[sv] || 0) + 1;
   });
-  const severityData = Object.entries(severityCounts)
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
 
   // Year
   const yearCounts = {};
@@ -104,34 +102,6 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
     .map(([name, value]) => ({ name, value }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 8);
-
-  // Road surface
-  const roadCounts = {};
-  props.forEach((p) => {
-    const raw = p.Road_1_Surface_Condition;
-    if (raw) {
-      const label = String(raw).replace(/^\d+\s*-\s*/, "").trim();
-      if (label) roadCounts[label] = (roadCounts[label] || 0) + 1;
-    }
-  });
-  const roadData = Object.entries(roadCounts)
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 7);
-
-  // Weather
-  const envCounts = {};
-  props.forEach((p) => {
-    const raw = environmentCondition(p);
-    if (raw) {
-      const label = String(raw).replace(/^\d+\s*-\s*/, "").trim();
-      if (label) envCounts[label] = (envCounts[label] || 0) + 1;
-    }
-  });
-  const envData = Object.entries(envCounts)
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 7);
 
   const fatal = severityCounts["Fatal"] || 0;
   const injury = severityCounts["Non-fatal Injury"] || 0;
@@ -164,7 +134,15 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", paddingRight: 2 }}>
-        {tab === "Stats" ? (
+        {tab === "Screening" ? (
+          <ScreeningPanel
+            features={screeningFeatures || allCollisions || collisions}
+            latestYear={latestYear}
+            filtersActive={!!filtersActive}
+            onHighlightLocation={onHighlightLocation}
+            highlightGeoId={highlightGeoId}
+          />
+        ) : tab === "Stats" ? (
           <>
             {/* KPIs */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
@@ -205,22 +183,6 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
               </div>
             )}
 
-            {/* Severity pie */}
-            <div style={S.card}>
-              <div style={S.sectionTitle}>Severity Breakdown</div>
-              <ResponsiveContainer width="100%" height={190}>
-                <PieChart margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-                  <Pie data={severityData} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={60} paddingAngle={2}>
-                    {severityData.map((entry) => (
-                      <Cell key={entry.name} fill={SEVERITY_COLORS[entry.name] || "#95a5a6"} />
-                    ))}
-                  </Pie>
-                  <Tooltip {...tooltipStyle} />
-                  <Legend wrapperStyle={{ fontSize: 10, color: "var(--text)" }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
             {/* Year trend */}
             {yearData.length > 1 && (
               <div style={S.card}>
@@ -250,38 +212,6 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                     <Bar dataKey="value" radius={[0, 3, 3, 0]}>
                       {typeData.map((_, i) => <Cell key={i} fill={CHART_PALETTE[i % CHART_PALETTE.length]} />)}
                     </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-
-            {/* Road surface */}
-            {roadData.length > 0 && (
-              <div style={S.card}>
-                <div style={S.sectionTitle}>Road Surface Conditions</div>
-                <ResponsiveContainer width="100%" height={Math.max(80, roadData.length * 24)}>
-                  <BarChart data={roadData} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
-                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
-                    <Tooltip {...tooltipStyle} />
-                    <Bar dataKey="value" fill="#48cae4" radius={[0, 3, 3, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-
-            {/* Weather */}
-            {envData.length > 0 && (
-              <div style={S.card}>
-                <div style={S.sectionTitle}>Weather Conditions</div>
-                <ResponsiveContainer width="100%" height={Math.max(80, envData.length * 24)}>
-                  <BarChart data={envData} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
-                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
-                    <Tooltip {...tooltipStyle} />
-                    <Bar dataKey="value" fill="#0077b6" radius={[0, 3, 3, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

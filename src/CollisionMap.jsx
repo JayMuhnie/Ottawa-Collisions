@@ -467,9 +467,10 @@ export default function CollisionMap({
         color: "#fff", weight: 2, opacity: 1, fillOpacity: 0.95,
       }).addTo(highlightLayerRef.current);
     });
-    if (matching.length > 0) {
-      const pos = getLatLng(matching[0]);
-      if (pos) mapRef.current.setView([pos.lat, pos.lng], 16, { animate: true });
+    // Frame every record of the location (they can be spread over a block), never closer than zoom 16
+    const points = matching.map(getLatLng).filter(Boolean).map(p => [p.lat, p.lng]);
+    if (points.length > 0) {
+      mapRef.current.fitBounds(L.latLngBounds(points), { padding: [70, 70], maxZoom: 16, animate: true });
     }
   }, [highlightIds, collisions]);
 

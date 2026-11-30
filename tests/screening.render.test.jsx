@@ -1,0 +1,108 @@
+import { describe, it, expect } from "vitest";
+import React from "react";
+import { renderToString } from "react-dom/server";
+import ScreeningPanel from "../src/ScreeningPanel.jsx";
+import StatsPanel from "../src/StatsPanel.jsx";
+import { makeFeature } from "./helpers/dataset.js";
+
+let oid = 1000;
+const T = { angle: "02 - Angle", rear: "03 - Rear end", smv: "07 - SMV other" };
+function rec(geo, year, { type = "smv", sev = "03 - P.D. only", ped = null, name } = {}) {
+  return makeFeature(oid++, 45.4, -75.7, {
+    Geo_ID: geo, Location: name ?? `MAIN ST @ BANK ST (${geo})`, Accident_Year: year,
+    Initial_Impact_Type: T[type], Classification_Of_Accident: sev, num_of_pedestrians: ped,
+  });
+}
+const many = (n, ...a) => Array.from({ length: n }, () => rec(...a));
+const html = (el) => renderToString(el).replace(/<!-- -->/g, "");
+const noop = () => {};
+
+// 0001: 5 angle (flag) · 0002: a cyclist-free, quiet location · 0003: mid-block with a pedestrian
+const features = [
+  ...many(5, "0001", 2024, { type: "angle", name: "KENT ST @ SLATER ST (0001)" }),
+  ...many(2, "0002", 2022, { name: "QUIET ST @ CALM AVE (0002)" }),
+  rec("__3Z094A", 2021, { ped: 1, name: "BANK ST btwn A ST & B ST (__3Z094A)" }),
+];
+
+describe("screening panel", () => {
+  const panel = (props = {}) => html(
+    <ScreeningPanel features={features} latestYear={2024} filtersActive={false} onHighlightLocation={noop} highlightGeoId={null} {...props} />
+  );
+
+  it("headline, window and the 2023 gap", () => {
+    const h = panel();
+    expect(h).toContain("2 of 3 locations flagged");
+    expect(h).toContain("Collisions 2020–2024");
+    expect(h).toContain("2023 is not in the City&#x27;s data, so this covers 4 of 5 years");
+  });
+
+  it("lists flagged locations only, with four criteria badges each", () => {
+    const h = panel();
+    expect(h.match(/data-testid="screening-row"/g)).toHaveLength(2);
+    expect(h).toContain("KENT ST @ SLATER ST");
+    expect(h).not.toContain("QUIET ST");
+    expect(h).toContain("Angle 5");           // met: shows the type and its count
+    expect(h).toContain("VRU 1");
+    expect(h.match(/data-criterion=/g)).toHaveLength(8);
+    expect(h).toMatch(/data-criterion="impact" data-met="yes"/);
+    expect(h).toMatch(/data-criterion="fatal" data-met="no"/);
+    expect(h).toContain("mid-block");
+    expect(h).toContain("Show the 1 locations that didn&#x27;t flag");
+  });
+
+  it("notes that map filters do not apply, only when some are on", () => {
+    expect(panel({ filtersActive: true })).toContain("Map filters don&#x27;t apply here");
+    expect(panel()).not.toContain("Map filters don&#x27;t apply here");
+  });
+
+  it("says when the latest year had to be taken from the selection", () => {
+    const h = panel({ latestYear: null });
+    expect(h).toContain("taken from this selection");
+    expect(h).toContain("Collisions 2020–2024");   // newest year in the selection is 2024
+    expect(panel()).not.toContain("taken from this selection");
+  });
+
+  it("takes the window from the whole layer, not from a small selection", () => {
+    // this selection's newest record is from 2022, but the layer has 2024 data: window is 2020–2024, not 2018–2022
+    const old = [...many(5, "0001", 2018, { type: "angle" }), ...many(5, "0002", 2022, { type: "angle" })];
+    const h = panel({ features: old, latestYear: 2024 });
+    expect(h).toContain("Collisions 2020–2024");
+    expect(h).toContain("1 of 1 locations flagged");        // the 2018 location is outside that window
+    const fallback = panel({ features: old, latestYear: null });
+    expect(fallback).toContain("Collisions 2018–2022");     // only when the layer's latest year is unknown
+    expect(fallback).toContain("2 of 2 locations flagged");
+  });
+
+  it("labels the collision count of each row", () => {
+    const h = panel();
+    expect(h).toContain("5 collisions");
+    expect(h).toContain("mid-block · 1 collision");
+  });
+
+  it("is honest when nothing is in the window", () => {
+    expect(panel({ features: many(3, "0001", 2018) })).toContain("No collisions in 2020–2024 in this selection.");
+  });
+
+  it("explains the criteria in the footnote", () => {
+    const h = panel();
+    expect(h).toContain("How locations are flagged");
+    expect(h).toContain("5 or more head-on, angle or turning-movement collisions of any one type");
+    expect(h).toContain("10 or more rear-end or sideswipe collisions of any one type");
+    expect(h).toContain("does not separate major from minor injuries");
+  });
+});
+
+describe("side panel tabs", () => {
+  it("opens on Screening; the pie, road surface and weather charts are gone", () => {
+    const h = html(<StatsPanel collisions={features} allCollisions={features} loading={false} onHighlightLocation={noop}
+      highlightGeoId={null} onExcludedChange={noop} excludedGeoIds={new Set()} screeningFeatures={features} latestYear={2024} filtersActive={false} />);
+    expect(h).toContain("Screening");
+    expect(h).toContain("2 of 3 locations flagged");
+    for (const gone of ["Severity Breakdown", "Road Surface", "Weather Conditions"]) expect(h).not.toContain(gone);
+  });
+  it("still shows the empty-state prompt when nothing is loaded", () => {
+    const h = html(<StatsPanel collisions={[]} allCollisions={[]} loading={false} onHighlightLocation={noop}
+      highlightGeoId={null} onExcludedChange={noop} excludedGeoIds={new Set()} />);
+    expect(h).toContain("Click anywhere on the map");
+  });
+});
