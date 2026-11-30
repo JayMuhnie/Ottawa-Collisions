@@ -86,7 +86,11 @@ export default function CollisionMap({
         if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
         if (drawKindRef.current === "corridor") {
           // The double-click itself is the last point of the line
-          const completed = [...verticesRef.current, [e.latlng.lat, e.latlng.lng]];
+          // If the first click of the double-click was already saved as a point, replace it instead of adding a twin
+          const pts = [...verticesRef.current];
+          const last = pts[pts.length - 1];
+          if (last && map.latLngToContainerPoint(last).distanceTo(e.containerPoint) < 10) pts.pop();
+          const completed = [...pts, [e.latlng.lat, e.latlng.lng]];
           if (completed.length < 2) return;
           sketchLayerRef.current.clearLayers();
           guideLineRef.current = null;

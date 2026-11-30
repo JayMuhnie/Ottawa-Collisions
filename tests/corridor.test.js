@@ -3,7 +3,7 @@ import { makeDataset, makeFeature, destination, mulberry32 } from "./helpers/dat
 import { installFakeArcgis } from "./helpers/fakeArcgis.js";
 import { expectedCorridors, corridorMargin, idSet, setDiff } from "./helpers/oracle.js";
 import { selectInCorridors, insideBoundary, outOfAreaKeys } from "../src/selection.js";
-import { pointInCorridor, bandShapes, segmentBboxes, corridorLengthM, clampWidth } from "../src/corridor.js";
+import { cleanLine, pointInCorridor, bandShapes, segmentBboxes, corridorLengthM, clampWidth } from "../src/corridor.js";
 import { encodeState, decodeState, describeState, emptyFilters } from "../src/shareState.js";
 import { describeBoundary } from "../src/excelExport.js";
 
@@ -190,5 +190,23 @@ describe("share link and labels", () => {
   it("describes the selection", () => {
     expect(describeState({ boundary })).toBe("2 corridors, 50 m wide");
     expect(describeBoundary(boundary)).toBe("Corridor: 2 lines, 50 m wide");
+  });
+});
+
+describe("slow double-click leaves a twin point", () => {
+  it("cleanLine drops points on top of the previous one, keeps real bends", () => {
+    const a = [45.42, -75.70], b = destination(a[0], a[1], 90, 300), twin = destination(b.lat, b.lng, 45, 1);
+    const line = [a, [b.lat, b.lng], [twin.lat, twin.lng]];
+    expect(cleanLine(line)).toEqual([a, [b.lat, b.lng]]);
+    const c = destination(b.lat, b.lng, 180, 100);
+    expect(cleanLine([a, [b.lat, b.lng], [c.lat, c.lng]])).toHaveLength(3);
+    expect(cleanLine([a, a])).toEqual([a]);
+  });
+  it("without the clean-up the end would be round (extra records), with it the end is flat", () => {
+    const a = [45.42, -75.70], b = destination(a[0], a[1], 90, 300), twin = destination(b.lat, b.lng, 90, 0.5);
+    const dirty = [a, [b.lat, b.lng], [twin.lat, twin.lng]];
+    const past = destination(b.lat, b.lng, 90, 15);                  // 15 m beyond where the line stops, on its axis
+    expect(pointInCorridor(past.lat, past.lng, dirty, 25)).toBe(true);                // the round-end bug
+    expect(pointInCorridor(past.lat, past.lng, cleanLine(dirty), 25)).toBe(false);    // flat end
   });
 });

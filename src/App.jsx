@@ -5,7 +5,7 @@ import FilterBar from "./FilterBar";
 import ShareMenu from "./ShareMenu";
 import ExportExcelButton from "./ExportExcelButton";
 import CorridorPanel from "./CorridorPanel";
-import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth } from "./corridor";
+import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
 import ReportPage from "./ReportPage";
 import {
   geocodeAddress, getUniqueYears, getUniqueTypes,
@@ -354,7 +354,9 @@ export default function App() {
     loadCollisionsInCorridors(lines, widthM, whole);
   }, [loadCollisionsInCorridors]);
 
-  const handleCorridorComplete = useCallback((verts) => {
+  const handleCorridorComplete = useCallback((rawVerts) => {
+    const verts = cleanLine(rawVerts);
+    if (verts.length < 2) return;     // a double-click in one spot is not a line
     const next = [...corridors, verts];
     setCorridors(next);
     setDrawMode(false);

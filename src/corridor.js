@@ -104,3 +104,19 @@ export function corridorLengthM(vertices) {
   for (let i = 0; i < V.length - 1; i++) sum += Math.hypot(V[i + 1][0] - V[i][0], V[i + 1][1] - V[i][1]);
   return sum;
 }
+
+// Drop points that sit on top of the previous point (a slow double-click leaves one). Without this the
+// stray point would count as a bend and round off the end of the line.
+export function cleanLine(vertices, minM = 2) {
+  const out = [];
+  for (const v of vertices || []) {
+    const last = out[out.length - 1];
+    if (last) {
+      const dy = (v[0] - last[0]) * R * rad(1);
+      const dx = (v[1] - last[1]) * R * rad(1) * Math.cos(rad((v[0] + last[0]) / 2));
+      if (Math.hypot(dx, dy) < minM) continue;
+    }
+    out.push(v);
+  }
+  return out;
+}
