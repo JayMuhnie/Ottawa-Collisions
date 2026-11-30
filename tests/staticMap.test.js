@@ -150,14 +150,14 @@ describe("report map basemap", () => {
     deps.loadImage = async (url) => { urls.push(url); return works(url) ? image : null; };
     return { deps, urls };
   };
-  const isCarto = (u) => u.startsWith("https://basemaps.cartocdn.com/rastertiles/light_all/");
+  const isCarto = (u) => /^https:\/\/basemaps\.cartocdn\.com\/(rastertiles\/)?light_all\//.test(u);
 
   it("uses CARTO's high-DPI Positron tiles when there is a key, and no separate label layer", async () => {
     const { deps, urls } = withLoader(() => true);
     const r = await renderStaticMap({ features: [], boundary, deps, cartoKey: "k e/y" });
     expect(r.source).toBe("carto");
     expect(urls.length).toBeGreaterThan(0);
-    urls.forEach(u => { expect(isCarto(u)).toBe(true); expect(u).toMatch(/\/\d+\/\d+\/\d+@2x\.png\?key=k%20e%2Fy$/); });
+    urls.forEach(u => { expect(u.startsWith("https://basemaps.cartocdn.com/rastertiles/light_all/")).toBe(true); expect(u).toMatch(/\/\d+\/\d+\/\d+@2x\.png\?key=k%20e%2Fy$/); });
   });
   it("asks for the normal-size tile on a normal-DPI render", async () => {
     const { deps, urls } = withLoader(() => true);
@@ -169,6 +169,19 @@ describe("report map basemap", () => {
     const r = await renderStaticMap({ features: [], boundary: { type: "radius", lat: 45.42, lng: -75.7, radiusKm: 0.05 }, deps, cartoKey: "abc" });
     expect(r.zoom).toBe(17);
     expect(Math.max(...urls.map(u => Number(u.split("/light_all/")[1].split("/")[0])))).toBe(17);
+  });
+  it("never asks CARTO for tiles deeper than zoom 18", async () => {
+    const { deps, urls } = withLoader(() => true);
+    await renderStaticMap({ features: [], boundary, deps, cartoKey: "abc" });
+    urls.forEach(u => expect(Number(u.split("/light_all/")[1].split("/")[0])).toBeLessThanOrEqual(18));
+  });
+  it("tries CARTO's second address form before giving up on CARTO", async () => {
+    const { deps, urls } = withLoader(u => isCarto(u) && !u.includes("/rastertiles/"));
+    const r = await renderStaticMap({ features: [], boundary, deps, cartoKey: "abc" });
+    expect(r.source).toBe("carto");
+    expect(urls.some(u => u.includes("/rastertiles/light_all/"))).toBe(true);
+    expect(urls.some(u => /cartocdn\.com\/light_all\//.test(u))).toBe(true);
+    expect(urls.some(u => u.includes("arcgisonline"))).toBe(false);
   });
   it("falls back to Esri (base + labels) if no CARTO tile loads", async () => {
     const { deps, urls } = withLoader(u => !isCarto(u));

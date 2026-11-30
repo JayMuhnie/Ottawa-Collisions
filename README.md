@@ -69,6 +69,9 @@ functions/
   Keep the key out of the code. In CARTO's dashboard, restrict it to your site's domain. Check CARTO's terms and the monthly limit for your use.
   Without a key, or if CARTO won't load (wrong key, limit used up), the app falls back to Esri's gray canvas (keyless, but its tiles
   stop at zoom 16, so it looks soft when zoomed in), and from there to OpenStreetMap. Tile addresses are in `src/basemap.js`.
+  Real CARTO tiles are requested to zoom 18 and enlarged beyond that, as in CARTO's own example. If the map ever shows Esri-style tiles
+  instead, open the browser console: a warning says CARTO didn't load. The usual causes are a mistyped key (keys are case-sensitive), or website
+  restrictions that don't list your exact host (`example.com` and `www.example.com` are different).
 
 ## Tests
 `npm test` runs 85 checks of the selection and export logic against a simulated ArcGIS server and an independent

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cartoLeafletUrl, cartoTileUrl, cartoStyle, cleanKey, CARTO_MAX_ZOOM } from "../src/basemap.js";
+import { cartoLeafletUrl, cartoLeafletUrls, cartoTileUrl, cartoTileUrls, cartoStyle, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "../src/basemap.js";
 
 describe("basemap addresses", () => {
   it("light and dark pick Positron and Dark Matter", () => {
@@ -22,5 +22,20 @@ describe("basemap addresses", () => {
     ["", "  ", undefined, null, 5].forEach(k => expect(cleanKey(k)).toBeNull());
     expect(cleanKey("  cb1_x \n")).toBe("cb1_x");
   });
-  it("max zoom is 19, the deepest level used for the live map", () => expect(CARTO_MAX_ZOOM).toBe(19));
+  it("real tiles stop at zoom 18; the map may zoom further by enlarging them", () => {
+    expect(CARTO_NATIVE_ZOOM).toBe(18);
+    expect(CARTO_MAX_ZOOM).toBeGreaterThan(CARTO_NATIVE_ZOOM);
+  });
+  it("both documented address forms are offered, rastertiles/ first", () => {
+    const l = cartoLeafletUrls("k", false);
+    expect(l).toEqual([
+      "https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=k",
+      "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=k",
+    ]);
+    const t = cartoTileUrls("k", { dark: true, retina: false }).map(f => f(1, 2, 3));
+    expect(t).toEqual([
+      "https://basemaps.cartocdn.com/rastertiles/dark_all/1/2/3.png?key=k",
+      "https://basemaps.cartocdn.com/dark_all/1/2/3.png?key=k",
+    ]);
+  });
 });

@@ -4,7 +4,7 @@
 import { bandShapes, segmentBboxes, clampWidth } from "./corridor.js";
 import { SEVERITY_COLORS, SEVERITY_ORDER, collisionSeverity, getLatLng, OTTAWA_CENTER } from "./utils.js";
 import { featureKey } from "./utils.js";
-import { cartoTileUrl, cleanKey, CARTO_MAX_ZOOM } from "./basemap.js";
+import { cartoTileUrls, cleanKey, CARTO_NATIVE_ZOOM } from "./basemap.js";
 
 export const TILE = 256, MAX_TILE_Z = 16, MAX_VIEW_Z = 17;
 const R = 6371000;
@@ -211,10 +211,16 @@ export async function renderStaticMap({ features, boundary, outOfAreaKeys, width
   const fetchTiles = async (list, urlFn) => Promise.all(list.map(async t => ({ t, img: await deps.loadImage(urlFn(t.z, t.x, t.y)) })));
 
   // CARTO first (its labels are part of the tile). Esri gray + its labels if there is no key or nothing loaded.
-  let list = key ? tilesFor(view, CARTO_MAX_ZOOM) : tilesFor(view);
-  let base = key ? await fetchTiles(list, cartoTileUrl(key, { dark: false, retina: dpr > 1 })) : [];
+  let list = key ? tilesFor(view, CARTO_NATIVE_ZOOM) : tilesFor(view);
+  let base = [];
   let labels = [];
   let source = "carto";
+  if (key) {
+    for (const urlFn of cartoTileUrls(key, { dark: false, retina: dpr > 1 })) {      // each CARTO address in turn
+      base = await fetchTiles(list, urlFn);
+      if (base.some(b => b.img)) break;
+    }
+  }
   if (!key || !base.some(b => b.img)) {
     source = "esri";
     list = tilesFor(view);

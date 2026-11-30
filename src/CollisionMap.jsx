@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { bandShapes } from "./corridor";
-import { cartoLeafletUrl, cleanKey, CARTO_MAX_ZOOM } from "./basemap";
+import { cartoLeafletUrls, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
 export default function CollisionMap({
@@ -169,19 +169,24 @@ export default function CollisionMap({
     };
     const cartoKey = cleanKey(import.meta.env.VITE_CARTO_KEY);
     if (!cartoKey) { addEsri(); return; }
-    const carto = add(L.tileLayer(cartoLeafletUrl(cartoKey, dark),
-      { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: CARTO_MAX_ZOOM }));
-    let ok = 0, bad = 0, switched = false;
-    carto.on("tileload", () => { ok++; });
-    carto.on("tileerror", () => {
-      bad++;
-      if (!switched && ok === 0 && bad >= 4) {          // nothing has ever loaded: use Esri instead
-        switched = true;
-        map.removeLayer(carto);
-        basemapRef.current = [];
-        addEsri();
-      }
-    });
+    // Try each CARTO address in turn; if none of them loads a single tile, use Esri.
+    const urls = cartoLeafletUrls(cartoKey, dark);
+    const tryCarto = (i) => {
+      const layer = add(L.tileLayer(urls[i],
+        { attribution: "© OpenStreetMap contributors © CARTO", maxZoom: CARTO_MAX_ZOOM, maxNativeZoom: CARTO_NATIVE_ZOOM }));
+      let ok = 0, bad = 0, moved = false;
+      layer.on("tileload", () => { ok++; });
+      layer.on("tileerror", () => {
+        bad++;
+        if (moved || ok > 0 || bad < 4) return;          // nothing has ever loaded from this address
+        moved = true;
+        map.removeLayer(layer);
+        basemapRef.current = basemapRef.current.filter(l => l !== layer);
+        if (i + 1 < urls.length) tryCarto(i + 1);
+        else { console.warn("Basemap: CARTO tiles did not load (check VITE_CARTO_KEY and its website restrictions); using Esri."); addEsri(); }
+      });
+    };
+    tryCarto(0);
   }, [theme]);
 
   // ── Cursor + reset sketch when draw mode changes ──────────────────
