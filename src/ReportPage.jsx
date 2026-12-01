@@ -21,20 +21,6 @@ export const REPORT_PALETTES = {
     "--r-btn": "rgba(255,255,255,0.06)", "--r-btn-line": "rgba(255,255,255,0.12)", "--r-green": "#2ecc71",
     "--r-accent": "#2dd4bf", "--r-on-accent": "#04201c", ...SEV_DARK,
   },
-  espresso: {
-    "--r-bg": "#17120e", "--r-text": "#eadfcf", "--r-strong": "#f6eddc", "--r-muted": "#c0b39e", "--r-dim": "#a0937f", "--r-soft": "#aea18c",
-    "--r-border": "#2e251c", "--r-border2": "#3d3226", "--r-rowline": "#241c15", "--r-head": "#201913", "--r-total": "#1c150f", "--r-zero": "#5b5043",
-    "--r-stripe": "rgba(255,240,215,0.012)", "--r-tile": "rgba(255,240,215,0.03)", "--r-bar": "rgba(23,18,14,0.96)", "--r-bar-line": "rgba(255,240,215,0.07)",
-    "--r-btn": "rgba(255,240,215,0.06)", "--r-btn-line": "rgba(255,240,215,0.14)", "--r-green": "#2ecc71",
-    "--r-accent": "#ecdcb8", "--r-on-accent": "#1b140c", ...SEV_DARK,
-  },
-  spruce: {
-    "--r-bg": "#0d1311", "--r-text": "#d9e3df", "--r-strong": "#eef5f2", "--r-muted": "#b0c0b9", "--r-dim": "#8a9b94", "--r-soft": "#98a8a1",
-    "--r-border": "#1f2a26", "--r-border2": "#2c3a35", "--r-rowline": "#18221e", "--r-head": "#141c19", "--r-total": "#111915", "--r-zero": "#4a5953",
-    "--r-stripe": "rgba(220,255,240,0.012)", "--r-tile": "rgba(220,255,240,0.03)", "--r-bar": "rgba(13,19,17,0.96)", "--r-bar-line": "rgba(220,255,240,0.07)",
-    "--r-btn": "rgba(220,255,240,0.06)", "--r-btn-line": "rgba(220,255,240,0.13)", "--r-green": "#2ecc71",
-    "--r-accent": "#9fd0b8", "--r-on-accent": "#0c1d16", ...SEV_DARK,
-  },
   sand: {
     "--r-bg": "#f4efe5", "--r-text": "#25231f", "--r-strong": "#14130f", "--r-muted": "#4d4940", "--r-dim": "#6a655a", "--r-soft": "#6a655a",
     "--r-border": "#d8d0be", "--r-border2": "#bdb39d", "--r-rowline": "#e6dfd0", "--r-head": "#ece5d6", "--r-total": "#e3dbc9", "--r-zero": "#aaa28f",

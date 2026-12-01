@@ -6,6 +6,15 @@
     <title>Ottawa Collision Explorer</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script>
+      // Set the saved colour scheme before the page paints, so a light-theme reader never sees a dark flash.
+      // (Same rule as normalizeThemeId in src/themes.js: sand or an old "light" means Sand, anything else Graphite.)
+      try {
+        var t = localStorage.getItem("ottawa-collisions-theme"), light = t === "sand" || t === "light";
+        document.documentElement.dataset.scheme = light ? "sand" : "graphite";
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

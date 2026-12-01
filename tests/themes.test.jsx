@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { THEMES, DEFAULT_THEME, THEME_VARS, themeById, normalizeThemeId } from "../src/themes.js";
+import { THEMES, DEFAULT_THEME, THEME_STORAGE_KEY, THEME_VARS, themeById, normalizeThemeId } from "../src/themes.js";
 import ThemePicker from "../src/ThemePicker.jsx";
 import ReportPage, { REPORT_PALETTES } from "../src/ReportPage.jsx";
 import { makeFeature } from "./helpers/dataset.js";
@@ -18,10 +18,40 @@ const lum = (hex) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 describe("colour schemes", () => {
-  it("are the four chosen ones, with unique ids, and graphite is the default", () => {
-    expect(THEMES.map(t => t.id)).toEqual(["graphite", "espresso", "spruce", "sand"]);
-    expect(new Set(THEMES.map(t => t.id)).size).toBe(4);
+  it("are just the two chosen ones (dark Graphite and teal, light Sand and teal), and graphite is the default", () => {
+    expect(THEMES.map(t => t.id)).toEqual(["graphite", "sand"]);
+    expect(THEMES.map(t => t.mode)).toEqual(["dark", "light"]);
     expect(DEFAULT_THEME).toBe("graphite");
+  });
+  it("the removed schemes are gone from the CSS and the report palettes, and the old cyan default with them", () => {
+    expect(css).not.toMatch(/espresso|spruce/i);
+    expect(css).not.toMatch(/\[data-theme/);          // no selector for the old dark/light blocks
+    expect(css).not.toContain("#00b4d8");
+    expect(Object.keys(REPORT_PALETTES)).toEqual(["graphite", "sand"]);
+  });
+  it("graphite is also the plain :root default, so the page is dark before any scheme is set", () => {
+    expect(css).toMatch(/:root,\s*:root\[data-scheme="graphite"\]\s*\{/);
+  });
+  it("a browser that saved a removed scheme opens in Graphite, one that saved an old 'light' in Sand", () => {
+    ["espresso", "spruce", "dark", "graphite"].forEach(v => expect(normalizeThemeId(v)).toBe("graphite"));
+    ["light", "sand"].forEach(v => expect(normalizeThemeId(v)).toBe("sand"));
+  });
+  it("the page sets the saved scheme before it paints (no flash of the wrong theme), by the same rule", async () => {
+    const vm = await import("node:vm");
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const run = (saved, throws = false) => {
+      const el = { dataset: {} };
+      const ls = { getItem: (k) => { if (throws) throw new Error("blocked"); return k === THEME_STORAGE_KEY ? saved : "wrong key read"; } };
+      vm.runInNewContext(code, { localStorage: ls, document: { documentElement: el } });
+      return el.dataset;
+    };
+    expect(run("sand")).toEqual({ scheme: "sand", theme: "light" });
+    expect(run("light")).toEqual({ scheme: "sand", theme: "light" });
+    for (const v of ["graphite", "espresso", "spruce", "dark", null, "banana"]) expect(run(v)).toEqual({ scheme: "graphite", theme: "dark" });
+    expect(() => run(null, true)).not.toThrow();                   // storage blocked: nothing set, the CSS default (graphite) applies
+    // and it agrees with normalizeThemeId for every saved value
+    for (const v of ["sand", "light", "graphite", "dark", "espresso", "x", null]) expect(run(v).scheme).toBe(normalizeThemeId(v));
   });
   it.each(THEMES.map(t => t.id))("%s defines every variable the app uses", (id) => {
     expect(block(id)).not.toBeNull();
@@ -67,8 +97,8 @@ describe("saved theme", () => {
 
 describe("ThemePicker", () => {
   it("shows a Theme button naming the current scheme, with the list closed", () => {
-    const html = renderToString(<ThemePicker value="spruce" onChange={() => {}} />);
-    expect(html).toContain('aria-label="Colour theme: Spruce and mist"');
+    const html = renderToString(<ThemePicker value="sand" onChange={() => {}} />);
+    expect(html).toContain('aria-label="Colour theme: Sand and teal"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="listbox"');
   });
@@ -152,7 +182,7 @@ describe("the report preview follows the colour scheme", () => {
     expect(ratio(p["--r-strong"], p["--r-head"])).toBeGreaterThanOrEqual(4.5);
   });
   it("no fixed blue is left in the on-screen markup (the print rules are the only place #0078C8 stays)", () => {
-    const body = html("espresso").replace(/<style>[\s\S]*?<\/style>/, "");
+    const body = html("graphite").replace(/<style>[\s\S]*?<\/style>/, "");
     expect(body.toLowerCase()).not.toContain("#0078c8");
     expect(body).not.toMatch(/rgba\(0,\s*120,\s*200/);
   });

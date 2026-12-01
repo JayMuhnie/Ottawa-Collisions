@@ -3,8 +3,6 @@
 // tiles and the report preview follow that), and the three swatch colours the picker shows.
 export const THEMES = [
   { id: "graphite", name: "Graphite and teal",    mode: "dark",  swatch: ["#121417", "#1a1d21", "#2dd4bf"] },
-  { id: "espresso", name: "Espresso and cream",   mode: "dark",  swatch: ["#17120e", "#201913", "#ecdcb8"] },
-  { id: "spruce",   name: "Spruce and mist",      mode: "dark",  swatch: ["#0d1311", "#141c19", "#9fd0b8"] },
   { id: "sand",     name: "Sand and teal",        mode: "light", swatch: ["#f4efe5", "#fcfaf5", "#0f766e"] },
 ];
 export const DEFAULT_THEME = "graphite";
@@ -12,7 +10,8 @@ export const THEME_STORAGE_KEY = "ottawa-collisions-theme";
 
 export const themeById = (id) => THEMES.find(t => t.id === id) || THEMES.find(t => t.id === DEFAULT_THEME);
 
-// What was saved in the browser -> a scheme id. Earlier versions saved "dark" or "light"; those map to the closest scheme.
+// What was saved in the browser -> a scheme id. Earlier versions saved "dark" or "light", and a few other schemes
+// (espresso, spruce) existed for a while; the light one maps to Sand and everything else to Graphite.
 export function normalizeThemeId(saved) {
   if (THEMES.some(t => t.id === saved)) return saved;
   if (saved === "light") return "sand";
