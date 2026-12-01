@@ -17,11 +17,6 @@ export const SEVERITY_ORDER = ["Fatal", "Major Injury", "Minor/Minimal Injury", 
 export const INJURY_SEVERITIES = ["Fatal", "Major Injury", "Minor/Minimal Injury", "Injury (level unknown)"];
 export const isInjurySeverity = (sev) => INJURY_SEVERITIES.includes(sev);
 
-export const CHART_PALETTE = [
-  "#00b4d8", "#0077b6", "#48cae4",
-  "#023e8a", "#90e0ef", "#ade8f4",
-];
-
 const PROXY = "/api/collisions";
 
 // The service caps how many records one request returns (about 1,000). We keep paging until the

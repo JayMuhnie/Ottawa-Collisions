@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import FilterBar, { Dropdown, nextSelection } from "../src/FilterBar.jsx";
+import FilterBar, { Dropdown, nextSelection, pickFromNone } from "../src/FilterBar.jsx";
 import ShareMenu from "../src/ShareMenu.jsx";
 
 const none = { years: [], types: [], severity: [], involvement: [] };
@@ -58,7 +58,7 @@ describe("year filter and the last 5 years of data", () => {
 describe("filter dropdowns show 'All' as everything ticked", () => {
   const opts = ["Angle", "Rear-End", "Sideswipe"];
   const open = (selected, extra = {}) => renderToString(
-    <Dropdown label="types" options={opts} selected={selected} onChange={() => {}} defaultOpen {...extra} />
+    <Dropdown label="impact types" options={opts} selected={selected} onChange={() => {}} defaultOpen {...extra} />
   ).replace(/<!-- -->/g, "");
   const tickedCount = (html) => (html.match(/<input[^>]*checked=""/g) || []).length;
   const tickedLabels = (html) => [...html.matchAll(/<input[^>]*?(checked="")?[^>]*\/?>(Angle|Rear-End|Sideswipe)/g)].filter(m => /checked=""/.test(m[0])).map(m => m[2]);
@@ -80,10 +80,18 @@ describe("filter dropdowns show 'All' as everything ticked", () => {
     expect(h).toContain("Last 5 years of data");
     expect(h).toContain("Last 5 years</button>");
   });
-  it("has Select all but no 'Clear' (clearing a filter IS selecting all)", () => {
-    const h = open([]);
-    expect(h).toContain("Select all");
-    expect(h).not.toContain(">Clear<");
+  it("offers Deselect all while everything is ticked, both links once a filter is set (no separate 'Clear')", () => {
+    const all = open([]);
+    expect(all).toContain(">Deselect all<");
+    expect(all).not.toContain(">Select all<");
+    expect(all).not.toContain(">Clear<");
+    const some = open(["Angle"]);
+    expect(some).toContain(">Select all<");
+    expect(some).toContain(">Deselect all<");
+  });
+  it("picking from nothing: the first tick becomes the whole filter, and a lone option stays 'no filter'", () => {
+    expect(pickFromNone(["a", "b", "c"], "b")).toEqual(["b"]);
+    expect(pickFromNone(["only"], "only")).toEqual([]);
   });
 
   describe("ticking and unticking", () => {
@@ -116,5 +124,68 @@ describe("share menu", () => {
     expect(m("")).toContain("Share &amp; Save");
     expect(m("copied")).toContain("Link copied");
     expect(m("error")).toContain("Invalid file");
+  });
+});
+
+describe("wording of the impact-type filter and of out-of-area collisions", () => {
+  const { readFileSync } = require("node:fs");
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  it("the filter is labelled Impact Type, not just Type", () => {
+    expect(src("FilterBar.jsx")).toContain(">Impact Type</span>");
+    expect(src("FilterBar.jsx")).not.toMatch(/>Type<\/span>/);
+  });
+  it("out-of-area collisions are described the same way in the legend, the strip and the popup", async () => {
+    const m = await import("../src/selection.js");
+    expect(m.OUT_OF_AREA_LEGEND).toBe("Outside area, same location ID");
+    expect(m.OUT_OF_AREA_POPUP).toBe("Outside selected area, same location ID");
+    expect(m.outOfAreaStrip(3)).toBe("+3 outside area, same location ID");
+    expect(m.OUT_OF_AREA_HINT).toMatch(/share a location ID/);
+    expect(src("App.jsx")).toContain("{OUT_OF_AREA_LEGEND}");
+    expect(src("App.jsx")).toContain("outOfAreaStrip(outOfAreaSet.size)");
+    expect(src("CollisionMap.jsx")).toContain("${OUT_OF_AREA_POPUP}");
+    expect(src("App.jsx")).not.toContain("out-of-area (same location)");
+    expect(src("App.jsx")).not.toContain("Outside area (same location)");
+  });
+});
+
+describe("Select all / Deselect all wording is the same everywhere", () => {
+  it("the Filter Locations list uses the same two labels as the dropdowns", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/RepeatLocations.jsx", import.meta.url), "utf8");
+    expect(src).toMatch(/>Select all<\/button>/);
+    expect(src).toMatch(/>Deselect all<\/button>/);
+    expect(src).not.toMatch(/>None<\/button>/);
+  });
+});
+
+describe("the top-bar controls share one size", () => {
+  const { readFileSync } = require("node:fs");
+  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  const app = read("App.jsx");
+  const header = app.slice(app.indexOf("<header"), app.indexOf("</header>"));
+  it("the size tokens are defined once, in the theme CSS", () => {
+    const css = read("theme.css");
+    expect(css).toMatch(/--ctl-h:\s*32px/);
+    expect(css).toMatch(/--ctl-inner-h:\s*24px/);
+  });
+  it("the search box, Search, Share & Save and Theme are all --ctl-h tall", () => {
+    expect(header.match(/height: "var\(--ctl-h\)"/g).length).toBeGreaterThanOrEqual(3);      // input, SEARCH, radius input
+    expect(read("ShareMenu.jsx")).toContain('height: "var(--ctl-h)"');
+    expect(read("ThemePicker.jsx")).toContain('height: "var(--ctl-h)"');
+  });
+  it("the mode switch and the radius presets are segmented groups of the same height, with the same button size", () => {
+    expect(header.match(/<div style=\{segGroup\}>/g)).toHaveLength(2);
+    expect(header.match(/\.\.\.segBtn,/g).length).toBe(4);        // Radius, Polygon, Corridor + the presets (one JSX map)
+    expect(app).toMatch(/const segGroup = \{[^}]*height: "var\(--ctl-h\)"/);
+    expect(app).toMatch(/const segBtn = \{ height: "var\(--ctl-inner-h\)"[^}]*fontSize: 12/);
+  });
+  it("the Polygon and Corridor header buttons use the same height and font", () => {
+    expect(header.match(/\.\.\.hdrBtn/g).length).toBeGreaterThanOrEqual(3);
+    expect(app).toMatch(/const hdrBtn = \{ height: "var\(--ctl-h\)"[^}]*fontSize: 12/);
+  });
+  it("no leftover one-off paddings or 11px fonts on header buttons", () => {
+    expect(header).not.toMatch(/padding: "(4px 10px|5px 8px|7px 14px|7px 12px|4px 6px)"/);
+    expect(read("ShareMenu.jsx")).not.toContain('padding: "6px 12px", fontSize: 11');
+    expect(read("ThemePicker.jsx")).not.toContain("height: 29");
   });
 });

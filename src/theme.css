@@ -67,3 +67,7 @@
   --shadow: rgba(40,30,10,0.18);
   color-scheme: light;
 }
+
+/* Size of the controls in the top bar, so they line up: --ctl-h for every control, --ctl-inner-h for the buttons
+   inside a segmented group (the group itself is --ctl-h tall). */
+:root { --ctl-h: 32px; --ctl-inner-h: 24px; }

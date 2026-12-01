@@ -5,7 +5,7 @@ import { iconSvgString, iconWidth } from "./icons";
 import { heatWeight } from "./heat";
 import { createHeatLayer } from "./HeatCanvasLayer";
 import { locationCircles, circleRadius, labelFits, LIVE_CIRCLE_PX } from "./circles";
-import { circleBounds } from "./selection";
+import { circleBounds, OUT_OF_AREA_POPUP } from "./selection";
 import { cartoLeafletUrls, cleanKey, CARTO_MAX_ZOOM, CARTO_NATIVE_ZOOM } from "./basemap";
 import { OTTAWA_CENTER, SEVERITY_COLORS, collisionSeverity, maxInjuryRaw, collisionTypeLabel, getLatLng, involvementLabel, environmentCondition, featureKey } from "./utils";
 
@@ -15,6 +15,7 @@ export default function CollisionMap({
   drawMode, onPolygonComplete, polygon, onPolygonChange, fitRequest,
   outOfAreaIds, highlightIds, theme = "dark",
   drawKind = "polygon", corridors, corridorWidthM = 50, onCorridorComplete, onCorridorsChange,
+  viewRequest = null, onViewChange,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -35,11 +36,14 @@ export default function CollisionMap({
   const onPolygonCompleteRef = useRef(onPolygonComplete);
   const onPolygonChangeRef = useRef(onPolygonChange);
   const onMapClickRef = useRef(onMapClick);
+  const onViewChangeRef = useRef(onViewChange);
+  const pendingViewRef = useRef(null);     // a view to open at, used in place of the next "fit to the area"
 
   useEffect(() => { drawModeRef.current = drawMode; }, [drawMode]);
   useEffect(() => { onPolygonCompleteRef.current = onPolygonComplete; }, [onPolygonComplete]);
   useEffect(() => { onPolygonChangeRef.current = onPolygonChange; }, [onPolygonChange]);
   useEffect(() => { onMapClickRef.current = onMapClick; }, [onMapClick]);
+  useEffect(() => { onViewChangeRef.current = onViewChange; }, [onViewChange]);
   const drawKindRef = useRef(drawKind);
   const corridorWidthRef = useRef(corridorWidthM);
   const onCorridorCompleteRef = useRef(onCorridorComplete);
@@ -68,6 +72,12 @@ export default function CollisionMap({
     bandPane.style.zIndex = 380;
     bandPane.style.opacity = 0.22;
     bandPane.style.pointerEvents = "none";
+
+    // Tell the page where the map is whenever it stops moving (for the address-bar link).
+    map.on("moveend", () => {
+      const c = map.getCenter();
+      onViewChangeRef.current?.({ lat: Math.round(c.lat * 1e5) / 1e5, lng: Math.round(c.lng * 1e5) / 1e5, zoom: Math.round(map.getZoom() * 100) / 100 });
+    });
 
     map.on("click", (e) => {
       // If a marker popup just fired, ignore this map click entirely
@@ -462,7 +472,7 @@ export default function CollisionMap({
           });
         }
         const outOfAreaLine = isOutOfArea
-          ? `<div style="color:#f1c40f;font-size:10px;margin-bottom:2px">&#9888; Outside selected area</div>` : "";
+          ? `<div style="color:#f1c40f;font-size:10px;margin-bottom:2px">&#9888; ${OUT_OF_AREA_POPUP}</div>` : "";
         const involveLine = involvement
           ? `<div style="color:#2ecc71;font-weight:700">${involvement}</div>` : "";
         marker.bindPopup(`
@@ -517,6 +527,20 @@ export default function CollisionMap({
     });
   }, [showHeatmap]);
 
+  // ── Open at a saved view (from a link or the last session) ────────────
+  // Loading an area normally frames it. When a view came with it, that view replaces the framing instead:
+  // this effect only arms it, and the framing effects below use it (or, if none of them ran, the effect
+  // after them applies it). It must stay above them so it runs first.
+  useEffect(() => { pendingViewRef.current = viewRequest; }, [viewRequest]);
+
+  // Frame bounds, or go to the pending view instead (without animation, which would otherwise finish later and undo it)
+  const frame = (bounds, options) => {
+    const map = mapRef.current;
+    const v = pendingViewRef.current;
+    if (v) { pendingViewRef.current = null; map.setView([v.lat, v.lng], v.zoom, { animate: false }); }
+    else map.fitBounds(bounds, { ...options, animate: true });
+  };
+
   // ── Search marker + radius circle ─────────────────────────────────
   useEffect(() => {
     if (!searchLayerRef.current) return;
@@ -537,14 +561,22 @@ export default function CollisionMap({
     // Frame the whole selection, whatever the screen size (a fixed zoom looks tiny on a small screen).
     // The bounds come from the centre and radius, not from the circle: while the heat map is showing, the circle's
     // layer is off the map, and asking such a circle for its bounds throws (which used to blank the whole page).
-    mapRef.current?.fitBounds(circleBounds(lat, lng, radiusKm), { padding: [48, 48], maxZoom: 17, animate: true });
+    if (mapRef.current) frame(circleBounds(lat, lng, radiusKm), { padding: [48, 48], maxZoom: 17 });
   }, [searchMarker, radiusKm]);
 
   // ── Frame a polygon loaded from a link, a settings file or the last session ──
   useEffect(() => {
     if (!fitRequest || !mapRef.current) return;
-    mapRef.current.fitBounds(fitRequest.bounds, { padding: [48, 48], maxZoom: 17, animate: true });
+    frame(fitRequest.bounds, { padding: [48, 48], maxZoom: 17 });
   }, [fitRequest]);
+
+  // If nothing above framed the area, still go to the view that was asked for (see "Open at a saved view")
+  useEffect(() => {
+    const v = pendingViewRef.current;
+    if (!v || !mapRef.current) return;
+    pendingViewRef.current = null;
+    mapRef.current.setView([v.lat, v.lng], v.zoom, { animate: false });
+  }, [viewRequest]);
 
   return (
     <>

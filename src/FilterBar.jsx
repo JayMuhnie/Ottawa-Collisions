@@ -36,16 +36,23 @@ export function nextSelection(options, selected, opt) {
   return options.every(o => next.includes(o)) ? [] : next;
 }
 
+// "Deselect all" empties the ticks so you can pick just the few you want. A filter that hides everything is never
+// applied, so the filter itself stays as it was until the first box is ticked: that box then becomes the whole filter.
+export const pickFromNone = (options, opt) => (options.length === 1 ? [] : [opt]);
+
 // A dropdown with checkboxes, for the long lists (years, collision types).
 // selected: the values that are filtered to; [] = no filter (shown as everything ticked).
 // `quick` adds a one-click preset: { label, values, summary }.
 export function Dropdown({ label, options, selected, onChange, width = 210, quick, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [cleared, setCleared] = useState(false);       // "Deselect all" was pressed and nothing is ticked yet (only while open)
   const ref = useRef(null);
+  const selectedKey = selected.join("\u0001");
+  useEffect(() => { setCleared(false); }, [selectedKey]);
   useEffect(() => {
     if (!open) return;
-    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) { setOpen(false); setCleared(false); } };
+    const esc = (e) => { if (e.key === "Escape") { setOpen(false); setCleared(false); } };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
@@ -53,15 +60,17 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
 
   const active = selected.length > 0;
   const isQuick = !!quick && quick.values.length > 0 && sameSet(selected, quick.values);
-  const summary = !active ? "All"
+  const summary = cleared ? "Pick some…"
+    : !active ? "All"
     : isQuick ? quick.summary
     : selected.length <= 2 ? selected.join(", ")
     : `${selected.length} selected`;
-  const ticked = (opt) => !active || selected.includes(opt);
+  const ticked = (opt) => !cleared && (!active || selected.includes(opt));
+  const allTicked = !cleared && !active;
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} style={{
+      <button onClick={() => { setOpen(o => !o); setCleared(false); }} aria-haspopup="listbox" aria-expanded={open} style={{
         background: active ? "var(--accent)" : "var(--surface-2)",
         border: `1px solid ${active ? "var(--accent)" : border}`,
         borderRadius: 4, color: active ? "var(--on-accent)" : "var(--text)",
@@ -70,7 +79,7 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
         display: "inline-flex", alignItems: "center", gap: 6,
       }}>
         <span>{summary}</span>
-        {active && (
+        {active && !cleared && (
           <span role="button" aria-label={`Clear ${label}`} title={`Show all ${label}`}
             onClick={(e) => { e.stopPropagation(); onChange([]); }}
             style={{ fontSize: 9, opacity: 0.8 }}>✕</span>
@@ -83,18 +92,22 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
           background: "var(--bg-panel)", border: `1px solid var(--border-strong)`, borderRadius: 8,
           boxShadow: "0 10px 28px var(--shadow)", padding: 6,
         }}>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 6px 6px", fontSize: 10 }}>
-            <button onClick={() => onChange([])} style={linkBtn}>Select all</button>
-            {quick && quick.values.length > 0 && <button onClick={() => onChange([...quick.values])} style={linkBtn}>{quick.label}</button>}
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 6px 6px", fontSize: 10 }}>
+            <span style={{ display: "inline-flex", gap: 10 }}>
+              {!allTicked && <button onClick={() => { setCleared(false); onChange([]); }} style={linkBtn}>Select all</button>}
+              {!cleared && <button onClick={() => setCleared(true)} style={linkBtn}>Deselect all</button>}
+            </span>
+            {quick && quick.values.length > 0 && <button onClick={() => { setCleared(false); onChange([...quick.values]); }} style={linkBtn}>{quick.label}</button>}
           </div>
+          {cleared && <div style={{ padding: "0 6px 6px", fontSize: 10, color: "var(--text-dim)" }}>Tick the ones to show. Nothing changes until you do.</div>}
           <div style={{ maxHeight: 280, overflowY: "auto" }}>
             {options.map(opt => (
               <label key={opt} style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", borderRadius: 4,
                 fontSize: 12, color: "var(--text-strong)", cursor: "pointer",
-                background: active && selected.includes(opt) ? "var(--surface-2)" : "transparent",
+                background: !cleared && active && selected.includes(opt) ? "var(--surface-2)" : "transparent",
               }}>
-                <input type="checkbox" checked={ticked(opt)} onChange={() => onChange(nextSelection(options, selected, opt))}
+                <input type="checkbox" checked={ticked(opt)} onChange={() => { if (cleared) { setCleared(false); onChange(pickFromNone(options, opt)); } else onChange(nextSelection(options, selected, opt)); }}
                   style={{ accentColor: "var(--accent)" }} />
                 {opt}
               </label>
@@ -130,7 +143,7 @@ export default function FilterBar({
     }}>
       <div style={S.group}>
         <span style={S.label}>Year</span>
-        <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={210}
+        <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={250}
           quick={{ label: "Last 5 years", values: defaultYears, summary: "Last 5 years of data" }} />
       </div>
 
@@ -148,8 +161,8 @@ export default function FilterBar({
       <div style={S.divider} />
 
       <div style={S.group}>
-        <span style={S.label}>Type</span>
-        <Dropdown label="types" options={allTypes} selected={filters.types} onChange={v => set({ types: v })} width={230} />
+        <span style={S.label}>Impact Type</span>
+        <Dropdown label="impact types" options={allTypes} selected={filters.types} onChange={v => set({ types: v })} width={230} />
       </div>
 
       <div style={S.divider} />

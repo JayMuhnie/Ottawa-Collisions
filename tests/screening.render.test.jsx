@@ -126,3 +126,14 @@ describe("side panel tabs", () => {
     expect(h).toContain("Click anywhere on the map");
   });
 });
+
+describe("no window selector on the Collision Patterns tab", () => {
+  it("always screens the last 5 years of data, with no 3/10-year dropdown", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/ScreeningPanel.jsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/<select|Window length|WINDOW_CHOICES|setWindowYears/);
+    const screening = readFileSync(new URL("../src/screening.js", import.meta.url), "utf8");
+    expect(screening).not.toContain("WINDOW_CHOICES");
+    expect(src).toContain("windowYears: DEFAULT_WINDOW_YEARS");
+  });
+});

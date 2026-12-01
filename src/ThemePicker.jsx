@@ -20,7 +20,7 @@ export default function ThemePicker({ value, onChange }) {
       <button onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Colour theme: ${current.name}`}
         title="Colour theme" data-testid="theme-button" style={{
           background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)",
-          height: 29, padding: "0 9px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12,
+          height: "var(--ctl-h)", boxSizing: "border-box", padding: "0 10px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12,
         }}>
         <Swatch colors={current.swatch} />
         Theme
@@ -28,7 +28,7 @@ export default function ThemePicker({ value, onChange }) {
       </button>
       {open && (
         <div role="listbox" aria-label="Colour theme" style={{
-          position: "absolute", right: 0, top: 34, zIndex: 3000, minWidth: 210, padding: 4,
+          position: "absolute", right: 0, top: "calc(var(--ctl-h) + 5px)", zIndex: 3000, minWidth: 210, padding: 4,
           background: "var(--bg-popup)", border: "1px solid var(--border-strong)", borderRadius: 8, boxShadow: "0 8px 24px var(--shadow)",
         }}>
           {THEMES.map(t => {

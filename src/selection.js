@@ -95,6 +95,12 @@ export function insideBoundary(feature, boundary) {
   return false;
 }
 
+// How the app words these records, everywhere it mentions them (map legend, map popup, status strip)
+export const OUT_OF_AREA_LEGEND = "Outside area, same location ID";
+export const OUT_OF_AREA_POPUP = "Outside selected area, same location ID";
+export const OUT_OF_AREA_HINT = "These collisions are outside the area you selected, but share a location ID with a collision inside it, so the whole location is counted.";
+export const outOfAreaStrip = (n) => `+${n} outside area, same location ID`;
+
 // Keys of records shown OUTSIDE the drawn boundary (they are only here because they share a location ID
 // with a record inside). Decided from the boundary on screen, so the yellow dashed marker can never
 // disagree with the circle/polygon the user is looking at.

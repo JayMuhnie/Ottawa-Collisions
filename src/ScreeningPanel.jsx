@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { injuryDataStatus } from "./utils.js";
 import {
-  screenLocations, WINDOW_CHOICES, DEFAULT_WINDOW_YEARS,
+  screenLocations, DEFAULT_WINDOW_YEARS,
   IMPACT_GROUP, REAR_GROUP, IMPACT_THRESHOLD, REAR_THRESHOLD, SHORT_TYPE,
 } from "./screening.js";
 
@@ -14,11 +14,6 @@ const CRITERIA = [
   { id: "impact", short: "Impact", color: "var(--orange)", title: `${IMPACT_THRESHOLD} or more head-on, angle or turning-movement collisions` },
   { id: "rear", short: "Rear/Side", color: "var(--yellow)", title: `${REAR_THRESHOLD} or more rear-end or sideswipe collisions` },
 ];
-
-const selectStyle = {
-  background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--border)",
-  borderRadius: 5, fontSize: 11, padding: "3px 4px", fontFamily: FONT,
-};
 
 // [2019,2020,2021,2022,2024] -> "2019–2022, 2024"
 function yearRuns(years) {
@@ -110,14 +105,13 @@ function Row({ loc, expanded, highlighted, onClick }) {
 // features: all collisions of the selection (not narrowed by the map filters)
 // dataYears: every year that has data in the layer, or null if that could not be read
 export default function ScreeningPanel({ features, dataYears, filtersActive, onHighlightLocation, highlightGeoId }) {
-  const [windowYears, setWindowYears] = useState(DEFAULT_WINDOW_YEARS);
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [limit, setLimit] = useState(PAGE);
 
   const result = useMemo(
-    () => screenLocations(features, { dataYears, windowYears }),
-    [features, dataYears, windowYears]
+    () => screenLocations(features, { dataYears, windowYears: DEFAULT_WINDOW_YEARS }),
+    [features, dataYears]
   );
   const { window: win, totals } = result;
   const injuryStatus = useMemo(() => injuryDataStatus(features), [features]);
@@ -146,13 +140,6 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
             <span data-testid="screening-short" style={{ color: "var(--orange)" }}> · only {win.years.length} of {win.nYears} years exist</span>
           )}
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center", fontSize: 11, color: "var(--text-dim)" }}>
-          <label>Window{" "}
-            <select value={windowYears} onChange={e => { setWindowYears(Number(e.target.value)); setLimit(PAGE); }} style={selectStyle} aria-label="Window length">
-              {WINDOW_CHOICES.map(n => <option key={n} value={n}>{n} years of data</option>)}
-            </select>
-          </label>
-        </div>
       </div>
 
       {features.length > 0 && (!injuryStatus.hasColumn || injuryStatus.unreadable.length > 0) && (
@@ -163,12 +150,11 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
         </div>
       )}
 
-      {(!win.fromLayer || filtersActive || totals.undated > 0 || windowYears !== DEFAULT_WINDOW_YEARS) && (
+      {(!win.fromLayer || filtersActive || totals.undated > 0) && (
         <div style={{ fontSize: 10, color: "var(--text-dim)", lineHeight: 1.6, marginBottom: 8 }}>
           {filtersActive && <div>Map filters don't apply here: these results use every year in the window, all severities and all collision types.</div>}
           {!win.fromLayer && <div>Which years the City has data for couldn't be checked, so the years are taken from this selection.</div>}
           {totals.undated > 0 && <div>{totals.undated} collision{totals.undated === 1 ? " has" : "s have"} no year and {totals.undated === 1 ? "is" : "are"} left out.</div>}
-          {windowYears !== DEFAULT_WINDOW_YEARS && <div>The 5 and 10 collision thresholds are set for a {DEFAULT_WINDOW_YEARS}-year window.</div>}
         </div>
       )}
 

@@ -94,6 +94,40 @@ describe("no fixed cyan or blue left in the main app's chrome", () => {
   });
 });
 
+describe("the Stats tab charts follow the colour scheme", () => {
+  const stats = readFileSync(new URL("../src/StatsPanel.jsx", import.meta.url), "utf8");
+  it("draws no fixed colours: every chart colour is a theme variable", () => {
+    expect(stats).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(stats).not.toMatch(/rgba?\(/);
+  });
+  it("the collision-type bars use the accent (the old cyan-and-blue palette is gone)", () => {
+    expect(stats).toMatch(/<Bar dataKey="value" fill=\{accent\}/);
+    expect(stats).not.toContain("CHART_PALETTE");
+    expect(readFileSync(new URL("../src/utils.js", import.meta.url), "utf8")).not.toContain("CHART_PALETTE");
+  });
+  it("the trend line uses the accent too", () => {
+    expect(stats).toMatch(/<Line [^>]*stroke=\{accent\}/);
+  });
+});
+
+describe("the link carries the map view and style, never the theme", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  it("every place that builds a link passes the view and the map style, and none passes the theme", () => {
+    expect(app).toMatch(/encodeState\(\{ boundary, filters, excluded: \[\.\.\.excludedGeoIds\], view: viewRef\.current, display \}\)/);
+    expect(app.match(/encodeState\(/g).length).toBe(2);       // linkSearch, and the corridor validation (no theme either)
+    expect(app).not.toMatch(/encodeState\([^)]*(theme|scheme)/);
+  });
+  it("loading a link and restoring the last session both apply the view and the style", () => {
+    expect(app).toMatch(/applyLinkState\(u\.state\)/);
+    expect(app).toMatch(/applyLinkState\(restoreOffer\)/);
+    expect(app).toMatch(/setViewRequest\(st\.view \|\| null\)/);
+  });
+  it("the link is rewritten when the map style changes and when the map stops moving", () => {
+    expect(app).toMatch(/\[boundary, filters, excludedGeoIds, showHeatmap, showCircles, heatBasis\]\);\s*\n\s*\n?\s*const copyLink/);
+    expect(app).toMatch(/onViewChange=\{handleViewChange\}/);
+  });
+});
+
 describe("the report preview follows the colour scheme", () => {
   const rv = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith("--r-")));
   const html = (scheme) => renderToString(<ReportPage collisions={[makeFeature(1, 45.42, -75.7, { Geo_ID: "1", Location: "A @ B (1)", Accident_Year: 2020 })]} locationLabel="t"

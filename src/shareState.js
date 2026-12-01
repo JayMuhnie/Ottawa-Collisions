@@ -8,10 +8,17 @@
 //   &y=2019&y=2020          years      &t=Angle           types
 //   &s=Fatal                severity   &i=pedestrian      involvement
 //   &x=gid:0002250          excluded locations
+//   &v=45.42150,-75.69720,15   map view: centre latitude, longitude, zoom
+//   &d=heat | &d=circles       how the map draws the collisions (left out for the usual dots and icons)
+//   &b=severity                heat map basis (left out for "by frequency"); only written with &d=heat
+//
+// The colour theme is deliberately NOT part of a link: it is a personal choice kept in the browser, so a
+// shared link opens in the reader's own theme.
 //
 // decodeState() treats the URL as untrusted input: anything malformed is ignored.
 
 import { clampWidth, MAX_CORRIDORS, MAX_VERTICES as MAX_LINE_VERTICES } from "./corridor.js";
+import { heatBasisOf } from "./heat.js";
 
 const MIN_RADIUS_M = 50, MAX_RADIUS_M = 20000, MAX_VERTICES = 200;
 const FILTER_KEYS = { years: "y", types: "t", severity: "s", involvement: "i" };
@@ -19,12 +26,15 @@ const num = (v) => (v == null || v === "" ? NaN : Number(v));
 const validLat = (x) => Number.isFinite(x) && x >= -90 && x <= 90;
 const validLng = (x) => Number.isFinite(x) && x >= -180 && x <= 180;
 const fix = (x) => x.toFixed(6);                       // 0.1 m precision
+const MAX_ZOOM = 22;
+const validZoom = (z) => Number.isFinite(z) && z >= 0 && z <= MAX_ZOOM;
 
 export const emptyFilters = () => ({ years: [], types: [], severity: [], involvement: [] });
 
-// state: { boundary: {type:"radius",lat,lng,radiusKm} | {type:"polygon",vertices} | null, filters, excluded:[keys] }
+// state: { boundary: {type:"radius",lat,lng,radiusKm} | {type:"polygon",vertices} | null, filters, excluded:[keys],
+//          view?: {lat,lng,zoom}, display?: {mode:"heat",basis} | {mode:"circles"} | null }
 // Returns "" when there is no area selected (nothing worth sharing).
-export function encodeState({ boundary, filters, excluded }) {
+export function encodeState({ boundary, filters, excluded, view, display }) {
   if (!boundary) return "";
   const q = new URLSearchParams();
   if (boundary.type === "radius") {
@@ -43,6 +53,13 @@ export function encodeState({ boundary, filters, excluded }) {
   const f = filters || emptyFilters();
   Object.entries(FILTER_KEYS).forEach(([k, param]) => (f[k] || []).forEach(v => q.append(param, String(v))));
   [...(excluded || [])].forEach(k => q.append("x", String(k)));
+  if (view && validLat(view.lat) && validLng(view.lng) && validZoom(view.zoom)) {
+    q.set("v", `${view.lat.toFixed(5)},${view.lng.toFixed(5)},${Math.round(view.zoom * 100) / 100}`);
+  }
+  if (display?.mode === "heat") {
+    q.set("d", "heat");
+    if (heatBasisOf(display.basis) === "severity") q.set("b", "severity");
+  } else if (display?.mode === "circles") q.set("d", "circles");
   // keep commas, semicolons and colons readable (they are legal in a query string)
   return `?${q.toString().replace(/%2C/gi, ",").replace(/%3B/gi, ";").replace(/%3A/gi, ":")}`;
 }
@@ -97,7 +114,14 @@ export function decodeState(search) {
     filters.severity = rest;
   }
   const excluded = q.getAll("x").slice(0, 2000);
-  return { boundary, filters, excluded };
+  const state = { boundary, filters, excluded };
+  // The view and the map style are optional: links made before they existed simply don't have them.
+  const [vLa, vLn, vZ] = String(q.get("v") || "").split(",").map(num);
+  if (validLat(vLa) && validLng(vLn) && validZoom(vZ)) state.view = { lat: vLa, lng: vLn, zoom: vZ };
+  const d = q.get("d");
+  if (d === "heat") state.display = { mode: "heat", basis: heatBasisOf(q.get("b")) };
+  else if (d === "circles") state.display = { mode: "circles" };
+  return state;
 }
 
 // "250 m around 45.42150, -75.69720" / "Polygon · 5 points"  (for the "Restore last session" prompt)

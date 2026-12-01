@@ -166,14 +166,14 @@ export default function RepeatLocations({ allLocations, onHighlight, highlighted
             background: "none", border: `1px solid ${border}`, borderRadius: 4,
             color: accent, padding: "2px 7px", fontSize: 10, cursor: "pointer",
             fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-          }}>All</button>
+          }} title="Include every location again">Select all</button>
         )}
         {excludedCount < allLocations.length && (
           <button onClick={handleDeselectAll} style={{
             background: "none", border: `1px solid ${border}`, borderRadius: 4,
             color: "var(--text-dim)", padding: "2px 7px", fontSize: 10, cursor: "pointer",
             fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-          }}>None</button>
+          }} title="Leave out every location, then tick the ones you want back">Deselect all</button>
         )}
 
         <button onClick={() => setRepeatOnly(r => !r)} style={{

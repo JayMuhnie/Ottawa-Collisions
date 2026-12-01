@@ -22,7 +22,7 @@ import {
 import { DEFAULT_SEVERITY_OPTIONS } from "./FilterBar";
 import { encodeState, decodeState, describeState, emptyFilters } from "./shareState";
 import { defaultYearFilter } from "./screening";
-import { selectInRadius, selectInPolygon, selectInCorridors, visibleCollisions, locationListFeatures, makeLatestGuard, outOfAreaKeys } from "./selection";
+import { selectInRadius, selectInPolygon, selectInCorridors, visibleCollisions, locationListFeatures, makeLatestGuard, outOfAreaKeys, OUT_OF_AREA_LEGEND, OUT_OF_AREA_HINT, outOfAreaStrip } from "./selection";
 
 // True while the window is narrower than `px` (the side panel then becomes a slide-over).
 function useNarrowScreen(px) {
@@ -42,6 +42,11 @@ const corridorLabel = (n, widthM) => `${n} corridor${n === 1 ? "" : "s"} · ${Ma
 const LAST_SESSION_KEY = "ottawa-collisions-last-session";
 const accent = "var(--accent)";
 const border = "var(--border)";
+
+// Top-bar controls share one height (--ctl-h in theme.css). A segmented group is that tall too, and its buttons are --ctl-inner-h.
+const segGroup = { display: "flex", alignItems: "center", gap: 2, background: "var(--surface-1)", borderRadius: 6, padding: "0 3px", height: "var(--ctl-h)", boxSizing: "border-box", border: "1px solid var(--border)" };
+const segBtn = { height: "var(--ctl-inner-h)", padding: "0 10px", fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center" };
+const hdrBtn = { height: "var(--ctl-h)", boxSizing: "border-box", padding: "0 12px", fontSize: 12, borderRadius: 6, cursor: "pointer", display: "inline-flex", alignItems: "center" };
 
 const RADIUS_PRESETS = [
   { label: "250m", km: 0.25 },
@@ -352,26 +357,49 @@ export default function App() {
   const [restoreOffer, setRestoreOffer] = useState(urlStateRef.current.last);
   const skipSyncRef = useRef(false);
 
+  // The map view and how collisions are drawn travel with the link too (the colour theme does not).
+  // The view lives in a ref: the map reports it on every pan or zoom, which should not redraw the page.
+  const viewRef = useRef(null);
+  const [viewRequest, setViewRequest] = useState(null);     // a view the map should open at (from a link or the last session)
+  const display = showHeatmap ? { mode: "heat", basis: heatBasis } : showCircles ? { mode: "circles" } : null;
+  const linkSearch = () => encodeState({ boundary, filters, excluded: [...excludedGeoIds], view: viewRef.current, display });
+
+  const applyLinkState = useCallback((st) => {
+    applySettings({ boundary: st.boundary, filters: st.filters, excludedGeoIds: st.excluded });
+    const d = st.display;
+    setShowHeatmap(d?.mode === "heat");
+    setShowCircles(d?.mode === "circles");
+    setHeatBasis(d?.basis || DEFAULT_HEAT_BASIS);
+    viewRef.current = st.view || null;
+    setViewRequest(st.view || null);
+  }, [applySettings]);
+
+  const syncLink = () => {
+    const search = linkSearch();
+    try { window.history.replaceState(null, "", window.location.pathname + search); } catch { /* ignore */ }
+    if (search) {
+      try { localStorage.setItem(LAST_SESSION_KEY, JSON.stringify({ search, savedAt: Date.now() })); } catch { /* ignore */ }
+    }
+  };
+  const syncLinkRef = useRef(syncLink);
+  syncLinkRef.current = syncLink;
+  const handleViewChange = useCallback((v) => { viewRef.current = v; syncLinkRef.current(); }, []);
+
   useEffect(() => {
     const u = urlStateRef.current;
     if (!u.state || u.applied) return;
     u.applied = true;
     skipSyncRef.current = true;     // don't overwrite the link before the state has been applied
-    applySettings({ boundary: u.state.boundary, filters: u.state.filters, excludedGeoIds: u.state.excluded });
-  }, [applySettings]);
+    applyLinkState(u.state);
+  }, [applyLinkState]);
 
   useEffect(() => {
     if (skipSyncRef.current) { skipSyncRef.current = false; return; }
-    const search = encodeState({ boundary, filters, excluded: [...excludedGeoIds] });
-    try { window.history.replaceState(null, "", window.location.pathname + search); } catch { /* ignore */ }
-    if (search) {
-      try { localStorage.setItem(LAST_SESSION_KEY, JSON.stringify({ search, savedAt: Date.now() })); } catch { /* ignore */ }
-    }
-  }, [boundary, filters, excludedGeoIds]);
+    syncLinkRef.current();
+  }, [boundary, filters, excludedGeoIds, showHeatmap, showCircles, heatBasis]);
 
   const copyLink = useCallback(async () => {
-    const link = window.location.origin + window.location.pathname +
-      encodeState({ boundary, filters, excluded: [...excludedGeoIds] });
+    const link = window.location.origin + window.location.pathname + linkSearch();
     try {
       await navigator.clipboard.writeText(link);
       setSavedMsg("copied");
@@ -379,7 +407,7 @@ export default function App() {
     } catch {
       window.prompt("Copy this link:", link);   // clipboard blocked: let the user copy it by hand
     }
-  }, [boundary, filters, excludedGeoIds]);
+  }, [boundary, filters, excludedGeoIds, showHeatmap, showCircles, heatBasis]);
 
   // ── Polygon drawn callback ────────────────────────────────────────
   const handlePolygonComplete = useCallback((verts) => {
@@ -560,7 +588,7 @@ export default function App() {
       <header style={{
         background: "var(--bg-panel)", borderBottom: `1px solid ${border}`,
         padding: "10px 18px", display: "flex", alignItems: "center",
-        gap: 14, flexShrink: 0, flexWrap: "wrap",
+        gap: 10, flexShrink: 0, flexWrap: "wrap",
       }}>
         <Brand />
         <div style={{ flex: 1 }} />
@@ -574,15 +602,15 @@ export default function App() {
             placeholder="Search address or intersection…"
             style={{
               background: "var(--surface-2)", border: `1px solid ${border}`,
-              borderRadius: 6, color: "var(--text-strong)", padding: "7px 12px",
-              fontSize: 13, width: 240, outline: "none",
+              borderRadius: 6, color: "var(--text-strong)", padding: "0 12px",
+              height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, width: 200, outline: "none",
             }}
             onFocus={e => e.target.style.borderColor = accent}
             onBlur={e => e.target.style.borderColor = border}
           />
           <button onClick={handleSearch} disabled={geocoding || loading} style={{
             background: accent, border: "none", borderRadius: 6, color: "var(--on-accent)",
-            padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+            padding: "0 16px", height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, fontWeight: 700, cursor: "pointer",
             letterSpacing: "0.06em", opacity: geocoding ? 0.7 : 1,
           }}>{geocoding ? "…" : "SEARCH"}</button>
 
@@ -594,18 +622,18 @@ export default function App() {
         </div>
 
         {/* Mode toggle */}
-        <div style={{ display: "flex", alignItems: "center", gap: 4, background: "var(--surface-1)", borderRadius: 6, padding: "3px 4px", border: `1px solid ${border}` }}>
+        <div style={segGroup}>
           <button onClick={switchToRadius} style={{
             background: selectionMode === "radius" ? accent : "none",
             border: "none", borderRadius: 4, color: selectionMode === "radius" ? "var(--on-accent)" : "var(--text)",
-            padding: "4px 10px", fontSize: 11, cursor: "pointer",
+            ...segBtn,
             fontWeight: selectionMode === "radius" ? 700 : 400,
           }}>( ) Radius</button>
           <button onClick={selectionMode === "polygon" ? (drawMode ? undefined : clearPolygon) : switchToPolygon} style={{
             background: selectionMode === "polygon" ? (drawMode ? "var(--green)" : "var(--accent)") : "none",
             border: "none", borderRadius: 4,
             color: selectionMode === "polygon" ? "var(--on-accent)" : "var(--text)",
-            padding: "4px 10px", fontSize: 11, cursor: "pointer",
+            ...segBtn,
             fontWeight: selectionMode === "polygon" ? 700 : 400,
           }}>
             {selectionMode === "polygon" && drawMode ? "+ Drawing…" : "[ ] Polygon"}
@@ -614,7 +642,7 @@ export default function App() {
             background: selectionMode === "corridor" ? (drawMode ? "var(--green)" : "var(--accent)") : "none",
             border: "none", borderRadius: 4,
             color: selectionMode === "corridor" ? "var(--on-accent)" : "var(--text)",
-            padding: "4px 10px", fontSize: 11, cursor: "pointer",
+            ...segBtn,
             fontWeight: selectionMode === "corridor" ? 700 : 400,
           }}>
             {selectionMode === "corridor" && drawMode ? "+ Drawing…" : "~ Corridor"}
@@ -625,15 +653,17 @@ export default function App() {
         {selectionMode === "radius" && (
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
             <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>RADIUS</span>
-            {RADIUS_PRESETS.map(({ label, km }) => (
-              <button key={km} onClick={() => applyRadius(km)} style={{
-                background: !isCustomRadius && radiusKm === km ? accent : "var(--surface-2)",
-                border: "none", borderRadius: 4,
-                color: !isCustomRadius && radiusKm === km ? "var(--on-accent)" : "var(--text)",
-                padding: "5px 8px", fontSize: 11, cursor: "pointer",
-                fontWeight: !isCustomRadius && radiusKm === km ? 700 : 400,
-              }}>{label}</button>
-            ))}
+            <div style={segGroup}>
+              {RADIUS_PRESETS.map(({ label, km }) => (
+                <button key={km} onClick={() => applyRadius(km)} style={{
+                  background: !isCustomRadius && radiusKm === km ? accent : "none",
+                  border: "none", borderRadius: 4,
+                  color: !isCustomRadius && radiusKm === km ? "var(--on-accent)" : "var(--text)",
+                  ...segBtn,
+                  fontWeight: !isCustomRadius && radiusKm === km ? 700 : 400,
+                }}>{label}</button>
+              ))}
+            </div>
             <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
               <input
                 value={radiusInput}
@@ -645,14 +675,14 @@ export default function App() {
                 style={{
                   background: "var(--surface-2)",
                   border: `1px solid ${isCustomRadius ? accent : border}`,
-                  borderRadius: 4, color: "var(--text-strong)",
-                  padding: "4px 6px", fontSize: 11, width: 58,
+                  borderRadius: 6, color: "var(--text-strong)",
+                  padding: "0 8px", height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, width: 64,
                   outline: "none", textAlign: "right",
                   fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
                 }}
                 onFocus={e => e.target.style.borderColor = accent}
               />
-              <span style={{ fontSize: 10, color: "var(--text-dim)" }}>m</span>
+              <span style={{ fontSize: 11, color: "var(--text-dim)" }}>m</span>
             </div>
           </div>
         )}
@@ -665,21 +695,19 @@ export default function App() {
             </div>
             <button onClick={clearDraw} style={{
               background: "rgba(231,76,60,0.15)", border: "1px solid rgba(231,76,60,0.4)",
-              borderRadius: 4, color: "var(--red)", padding: "4px 10px",
-              fontSize: 11, cursor: "pointer",
+              ...hdrBtn, color: "var(--red)",
             }}>✕ Clear</button>
           </div>
         )}
         {selectionMode === "polygon" && !drawMode && polygon && (
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button onClick={clearDraw} style={{
-              background: "none", border: `1px solid ${border}`, borderRadius: 4,
-              color: "var(--text)", padding: "4px 10px", fontSize: 11, cursor: "pointer",
+              background: "none", border: `1px solid ${border}`,
+              color: "var(--text)", ...hdrBtn,
             }}>~ Redraw</button>
             <button onClick={clearDraw} style={{
               background: "rgba(231,76,60,0.12)", border: "1px solid rgba(231,76,60,0.35)",
-              borderRadius: 4, color: "var(--red)", padding: "4px 10px",
-              fontSize: 11, cursor: "pointer",
+              ...hdrBtn, color: "var(--red)",
             }}>✕ Clear</button>
           </div>
         )}
@@ -705,7 +733,7 @@ export default function App() {
           display: "flex", alignItems: "center", gap: 12,
         }}>
           <span>Last time you were looking at <b>{describeState(restoreOffer)}</b>.</span>
-          <button onClick={() => { applySettings({ boundary: restoreOffer.boundary, filters: restoreOffer.filters, excludedGeoIds: restoreOffer.excluded }); setRestoreOffer(null); }} style={{
+          <button onClick={() => { applyLinkState(restoreOffer); setRestoreOffer(null); }} style={{
             background: accent, border: "none", borderRadius: 5, color: "var(--on-accent)", padding: "4px 12px", fontSize: 11, fontWeight: 700, cursor: "pointer",
           }}>Restore</button>
           <button onClick={() => setRestoreOffer(null)} style={{
@@ -733,8 +761,8 @@ export default function App() {
           {outOfAreaSet.size > 0 && (
             <>
               <span style={{ color: "color-mix(in srgb, var(--accent) 40%, transparent)" }}>·</span>
-              <span style={{ color: "var(--yellow)" }} title="Collisions outside the selected area sharing a location ID with one inside it">
-                +{outOfAreaSet.size} out-of-area (same location)
+              <span style={{ color: "var(--yellow)" }} title={OUT_OF_AREA_HINT}>
+                {outOfAreaStrip(outOfAreaSet.size)}
               </span>
             </>
           )}
@@ -767,6 +795,8 @@ export default function App() {
             onMapClick={handleMapClick}
             searchMarker={selectionMode === "radius" ? searchMarker : null}
             fitRequest={fitRequest}
+            viewRequest={viewRequest}
+            onViewChange={handleViewChange}
             theme={theme}
             radiusKm={radiusKm}
             showHeatmap={showHeatmap}
@@ -834,7 +864,7 @@ export default function App() {
                 {outOfAreaSet.size > 0 && (
                   <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 4 }}>
                     <div style={{ width: 9, height: 9, borderRadius: "50%", border: "1.5px dashed var(--yellow)", flexShrink: 0, opacity: 0.7 }} />
-                    <span style={{ color: "var(--yellow)" }}>Outside area (same location)</span>
+                    <span style={{ color: "var(--yellow)" }} title={OUT_OF_AREA_HINT}>{OUT_OF_AREA_LEGEND}</span>
                   </div>
                 )}
                 <div style={{ color: "var(--text-dim)", fontSize: 10 }}>

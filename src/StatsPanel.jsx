@@ -2,9 +2,9 @@ import { useState } from "react";
 import {
   BarChart, Bar, LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell,
+  ResponsiveContainer,
 } from "recharts";
-import { CHART_PALETTE, collisionSeverity, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
+import { collisionSeverity, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
 import RepeatLocations from "./RepeatLocations";
 import ScreeningPanel from "./ScreeningPanel";
 
@@ -224,15 +224,13 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                     <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
                     <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
                     <Tooltip {...tooltipStyle} />
-                    <Bar dataKey="value" radius={[0, 3, 3, 0]}>
-                      {typeData.map((_, i) => <Cell key={i} fill={CHART_PALETTE[i % CHART_PALETTE.length]} />)}
-                    </Bar>
+                    <Bar dataKey="value" fill={accent} radius={[0, 3, 3, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
 
-            <div style={{ fontSize: 10, color: "#4a5568", textAlign: "center", paddingBottom: 16, lineHeight: 1.7 }}>
+            <div style={{ fontSize: 10, color: "var(--text-dim)", textAlign: "center", paddingBottom: 16, lineHeight: 1.7 }}>
               Source: City of Ottawa Open Data · Traffic Collisions 2017–present
               {collisions.length >= 2000 && <><br /><span style={{ color: "var(--orange)" }}>Map shows first 2,000 results</span></>}
             </div>

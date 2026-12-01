@@ -14,7 +14,6 @@ import { collisionSeverity, collisionTypeLabel, involvementFlags, extractYear, g
 import { isMidblock, displayName } from "./reportTables.js";
 
 export const DEFAULT_WINDOW_YEARS = 5;
-export const WINDOW_CHOICES = [3, 5, 10];
 
 // Years the City's layer is known not to contain. Only used when the list of years in the layer could not be
 // read from the service: the window then skips these years unless the selection itself has records for them.

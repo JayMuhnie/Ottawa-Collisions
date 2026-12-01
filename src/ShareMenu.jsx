@@ -38,7 +38,7 @@ export default function ShareMenu({ onCopyLink, onSave, onLoad, canShare, messag
     <div ref={ref} style={{ position: "relative" }}>
       <button onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open} style={{
         background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6,
-        color, padding: "6px 12px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap", fontFamily: FONT,
+        color, padding: "0 10px", height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, cursor: "pointer", whiteSpace: "nowrap", fontFamily: FONT,
         display: "inline-flex", alignItems: "center", gap: 6,
       }}>
         {label}<span aria-hidden="true" style={{ fontSize: 8, opacity: 0.7 }}>▾</span>
