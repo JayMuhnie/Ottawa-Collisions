@@ -37,7 +37,7 @@ Open http://localhost:5173
 2. In Cloudflare: Workers & Pages → Create → Pages → connect the repo.
 3. Build settings: build command `npm run build`, output directory `dist`.
 4. The data proxy (`functions/api/collisions.js`) and your login (`functions/_middleware.js`) deploy automatically from the `functions/` folder.
-5. Login settings go under Settings → Variables and Secrets (Production): `LOGIN_USERNAME`, `LOGIN_PASSWORD`, `SESSION_SECRET`. Redeploy after changing them.
+5. Login settings go under Settings → Variables and Secrets (Production): `LOGIN_USERNAME`, `LOGIN_PASSWORD`, `SESSION_SECRET`. Redeploy after changing them. A sign-in lasts 1 day from when you sign in (`SESSION_DAYS` in `functions/_middleware.js`); changing `SESSION_SECRET` signs everyone out at once. The small **Log out** link in the header (next to Theme) signs out that browser only (a POST to `/logout`, handled by the same file; it does nothing under `npm run dev`, which has no login). The sign-in page matches the app (brand, fonts, and the dark or light theme the visitor last picked) and loads nothing from other sites.
 
 ---
 

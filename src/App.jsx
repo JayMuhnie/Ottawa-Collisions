@@ -629,6 +629,13 @@ export default function App() {
             canShare={!!boundary} message={savedMsg}
           />
           <ThemePicker value={scheme} onChange={setScheme} />
+          {/* Signs out this browser (handled by functions/_middleware.js) */}
+          <form method="POST" action="/logout" style={{ margin: 0 }}>
+            <button type="submit" data-testid="logout" title="Sign out of this browser" style={{
+              background: "none", border: "none", padding: "0 4px", height: "var(--ctl-h)",
+              color: "var(--text-dim)", fontSize: 11, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3,
+            }}>Log out</button>
+          </form>
         </div>
 
         {/* How to pick the study area: corridor (default), drawn area, or a circle around a point */}
