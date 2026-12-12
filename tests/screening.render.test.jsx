@@ -100,12 +100,12 @@ describe("screening panel", () => {
 
   it("explains the criteria in the footnote", () => {
     const h = panel();
-    expect(h).toContain("How locations are flagged");
+    expect(h).toContain("how locations are flagged");
     expect(h).toContain("5 or more head-on, angle or turning-movement collisions of any one type");
     expect(h).toContain("10 or more rear-end or sideswipe collisions of any one type");
     expect(h).toContain("fatal or major-injury collision");
     expect(h).toContain("Minor and minimal injuries are shown but");
-    expect(h).toContain("TIA guidelines (2026)");
+    expect(h).toContain("Transportation Impact Assessment (TIA) Guidelines (2026)");
   });
 });
 
@@ -135,5 +135,21 @@ describe("no window selector on the Collision Patterns tab", () => {
     const screening = readFileSync(new URL("../src/screening.js", import.meta.url), "utf8");
     expect(screening).not.toContain("WINDOW_CHOICES");
     expect(src).toContain("windowYears: DEFAULT_WINDOW_YEARS");
+  });
+});
+
+describe("the Collision Patterns tab names the TIA guideline up front", () => {
+  it("shows the guideline above the result, before anything else", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const React = (await import("react")).default;
+    const { default: ScreeningPanel, TIA_STANDARD } = await import("../src/ScreeningPanel.jsx");
+    expect(TIA_STANDARD).toBe("City of Ottawa TIA Guidelines (2026)");
+    const f = { properties: { Accident_Year: 2024, Location: "A ST @ B ST", Geo_ID: "1", Max_Injury: "None" }, geometry: { coordinates: [-75.7, 45.4] } };
+    const h = renderToStaticMarkup(React.createElement(ScreeningPanel, { features: [f], dataYears: [2024] }));
+    const std = h.indexOf('data-testid="screening-standard"');
+    expect(std).toBeGreaterThan(-1);
+    expect(h.slice(std, std + 400)).toContain("City of Ottawa TIA Guidelines (2026)");
+    expect(std).toBeLessThan(h.indexOf('data-testid="screening-headline"'));
+    expect(h).toContain("TIA collision criteria: how locations are flagged");
   });
 });

@@ -96,7 +96,7 @@ The address bar always holds the current selection, filters and excluded locatio
 - **Pedestrian and cyclist columns:** in the "All Locations" summary tables (report and Excel) these columns count collisions that are already in the Collisions total. They are never added to it, and a collision involving both is counted once in the total and once in each column. A note under each table says so. Tests: `tests/reportTables.test.js`.
 
 ## Corridor selection
-Choose **~ Corridor**, click along a street, and double-click to finish the line (the double-click is the last point). Use **+ Add corridor** for more lines; the records are the union of all lines, so nothing is counted twice. Drag a point to move it, click a midpoint to add a bend, right-click a point to remove it.
+The app opens in **Along a street** (corridor) mode, ready to draw. The **Select area** buttons offer, in order, Along a street, Draw an area (polygon) and Around a point (radius). Searching an address switches to Around a point. In corridor mode, click along a street, and double-click to finish the line (the double-click is the last point). Use **+ Add corridor** for more lines; the records are the union of all lines, so nothing is counted twice. Drag a point to move it, click a midpoint to add a bend, right-click a point to remove it.
 
 - **Width** is the total width (30 / 50 / 100 m or custom, 10 to 500 m); half of it falls on each side of the line.
 - Line ends are cut square where you stop; bends are rounded.
@@ -108,7 +108,7 @@ The report has an **Include map** checkbox in its toolbar (remembered between vi
 
 ## Collision Patterns tab
 
-The side panel opens on **Collision Patterns**. These are the collision criteria to check for the City of Ottawa's TIA guidelines (2026). The tab checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
+The side panel opens on **Collision Patterns**, which screens locations against the collision criteria in the City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026). The tab says so at the top, in an accent-coloured "City of Ottawa TIA Guidelines (2026)" line above the result. The tab checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
 
 | Criterion | Rule |
 |---|---|

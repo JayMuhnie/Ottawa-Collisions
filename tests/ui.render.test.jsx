@@ -175,7 +175,7 @@ describe("the top-bar controls share one size", () => {
   });
   it("the mode switch and the radius presets are segmented groups of the same height, with the same button size", () => {
     expect(header.match(/<div style=\{segGroup\}>/g)).toHaveLength(2);
-    expect(header.match(/\.\.\.segBtn,/g).length).toBe(4);        // Radius, Polygon, Corridor + the presets (one JSX map)
+    expect(header.match(/\.\.\.segBtn,/g).length).toBe(2);        // the selection modes and the radius presets (one JSX map each)
     expect(app).toMatch(/const segGroup = \{[^}]*height: "var\(--ctl-h\)"/);
     expect(app).toMatch(/const segBtn = \{ height: "var\(--ctl-inner-h\)"[^}]*fontSize: 12/);
   });
@@ -187,5 +187,20 @@ describe("the top-bar controls share one size", () => {
     expect(header).not.toMatch(/padding: "(4px 10px|5px 8px|7px 14px|7px 12px|4px 6px)"/);
     expect(read("ShareMenu.jsx")).not.toContain('padding: "6px 12px", fontSize: 11');
     expect(read("ThemePicker.jsx")).not.toContain("height: 29");
+  });
+});
+
+describe("selection modes: corridor first and default, with plain-language labels", () => {
+  it("order, labels and default", async () => {
+    const { readFileSync } = await import("node:fs");
+    const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+    const ids = [...app.matchAll(/\{ id: "(corridor|polygon|radius)",\s+label: "([^"]+)"/g)].map(m => [m[1], m[2]]);
+    expect(ids).toEqual([["corridor", "Along a street"], ["polygon", "Draw an area"], ["radius", "Around a point"]]);
+    expect(app).toMatch(/export const DEFAULT_SELECTION_MODE = "corridor";/);
+    expect(app).toMatch(/useState\(DEFAULT_SELECTION_MODE\)/);
+    expect(app).toMatch(/useState\(DEFAULT_SELECTION_MODE !== "radius"\)/);     // opens ready to draw
+    expect(app).toContain(">SELECT AREA</span>");
+    expect(app).not.toMatch(/\( \) Radius|\[ \] Polygon|~ Corridor/);
+    expect(app).toContain("{drawing ? `✎ ${m.label}` : m.label}");             // the label stays visible while drawing
   });
 });

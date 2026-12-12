@@ -48,6 +48,14 @@ const segGroup = { display: "flex", alignItems: "center", gap: 2, background: "v
 const segBtn = { height: "var(--ctl-inner-h)", padding: "0 10px", fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center" };
 const hdrBtn = { height: "var(--ctl-h)", boxSizing: "border-box", padding: "0 12px", fontSize: 12, borderRadius: 6, cursor: "pointer", display: "inline-flex", alignItems: "center" };
 
+// The three ways to pick a study area, in the order they appear. Labels are plain words; the hover hint says how to use each.
+export const SELECTION_MODES = [
+  { id: "corridor", label: "Along a street",  hint: "Click along one or more streets to draw a line; collisions near the line are selected. Double-click to finish." },
+  { id: "polygon",  label: "Draw an area",    hint: "Click points on the map to outline any shape; double-click to close it." },
+  { id: "radius",   label: "Around a point",  hint: "Click the map or search an address; collisions within the chosen distance are selected." },
+];
+export const DEFAULT_SELECTION_MODE = "corridor";
+
 const RADIUS_PRESETS = [
   { label: "250m", km: 0.25 },
   { label: "500m", km: 0.5 },
@@ -83,8 +91,9 @@ export default function App() {
   const [locationLabel, setLocationLabel] = useState("");
 
   // Polygon mode state
-  const [selectionMode, setSelectionMode] = useState("radius"); // "radius" | "polygon" | "corridor"
-  const [drawMode, setDrawMode] = useState(false);   // actively drawing
+  // Corridor is the default: the app opens ready to draw along a street.
+  const [selectionMode, setSelectionMode] = useState(DEFAULT_SELECTION_MODE); // "corridor" | "polygon" | "radius"
+  const [drawMode, setDrawMode] = useState(DEFAULT_SELECTION_MODE !== "radius");   // actively drawing
   const [corridors, setCorridors] = useState([]);                 // drawn lines [[[lat,lng],...],...]
   const [corridorWidth, setCorridorWidth] = useState(DEFAULT_WIDTH_M);   // total width, metres
   const [wholeIntersections, setWholeIntersections] = useState(true);
@@ -540,6 +549,7 @@ export default function App() {
       setSearchMarker({ lat, lng });
       setLocationLabel(label);
       setSelectionMode("radius");
+      setDrawMode(false);
       setPolygon(null);
       setCorridors([]);
       loadCollisions(lat, lng, radiusKm);
@@ -621,38 +631,33 @@ export default function App() {
           <ThemePicker value={scheme} onChange={setScheme} />
         </div>
 
-        {/* Mode toggle */}
-        <div style={segGroup}>
-          <button onClick={switchToRadius} style={{
-            background: selectionMode === "radius" ? accent : "none",
-            border: "none", borderRadius: 4, color: selectionMode === "radius" ? "var(--on-accent)" : "var(--text)",
-            ...segBtn,
-            fontWeight: selectionMode === "radius" ? 700 : 400,
-          }}>( ) Radius</button>
-          <button onClick={selectionMode === "polygon" ? (drawMode ? undefined : clearPolygon) : switchToPolygon} style={{
-            background: selectionMode === "polygon" ? (drawMode ? "var(--green)" : "var(--accent)") : "none",
-            border: "none", borderRadius: 4,
-            color: selectionMode === "polygon" ? "var(--on-accent)" : "var(--text)",
-            ...segBtn,
-            fontWeight: selectionMode === "polygon" ? 700 : 400,
-          }}>
-            {selectionMode === "polygon" && drawMode ? "+ Drawing…" : "[ ] Polygon"}
-          </button>
-          <button onClick={selectionMode === "corridor" ? undefined : switchToCorridor} title="Select along one or more streets" style={{
-            background: selectionMode === "corridor" ? (drawMode ? "var(--green)" : "var(--accent)") : "none",
-            border: "none", borderRadius: 4,
-            color: selectionMode === "corridor" ? "var(--on-accent)" : "var(--text)",
-            ...segBtn,
-            fontWeight: selectionMode === "corridor" ? 700 : 400,
-          }}>
-            {selectionMode === "corridor" && drawMode ? "+ Drawing…" : "~ Corridor"}
-          </button>
+        {/* How to pick the study area: corridor (default), drawn area, or a circle around a point */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }} role="group" aria-label="Choose how to select the study area">
+          <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>SELECT AREA</span>
+          <div style={segGroup}>
+            {SELECTION_MODES.map(m => {
+              const on = selectionMode === m.id;
+              const drawing = on && drawMode && m.id !== "radius";
+              const onClick = m.id === "radius" ? switchToRadius
+                : m.id === "polygon" ? (on ? (drawMode ? undefined : clearPolygon) : switchToPolygon)
+                : (on ? undefined : switchToCorridor);
+              return (
+                <button key={m.id} data-mode={m.id} aria-pressed={on} onClick={onClick} title={drawing ? `Drawing now. ${m.hint}` : m.hint} style={{
+                  background: on ? (drawing ? "var(--green)" : accent) : "none",
+                  border: "none", borderRadius: 4,
+                  color: on ? "var(--on-accent)" : "var(--text)",
+                  ...segBtn,
+                  fontWeight: on ? 700 : 400,
+                }}>{drawing ? `✎ ${m.label}` : m.label}</button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Radius controls — only in radius mode */}
         {selectionMode === "radius" && (
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>RADIUS</span>
+            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>DISTANCE</span>
             <div style={segGroup}>
               {RADIUS_PRESETS.map(({ label, km }) => (
                 <button key={km} onClick={() => applyRadius(km)} style={{
@@ -868,7 +873,7 @@ export default function App() {
                   </div>
                 )}
                 <div style={{ color: "var(--text-dim)", fontSize: 10 }}>
-                  {selectionMode === "radius" ? "Search point · click map to query" : selectionMode === "corridor" ? "~ Corridor mode active" : "[ ] Polygon mode active"}
+                  {selectionMode === "radius" ? "Around a point · click the map or search an address" : selectionMode === "corridor" ? "Along a street · click along the street, double-click to finish" : "Draw an area · click to outline, double-click to close"}
                 </div>
               </div>
             </div>

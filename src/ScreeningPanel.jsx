@@ -104,6 +104,10 @@ function Row({ loc, expanded, highlighted, onClick }) {
 
 // features: all collisions of the selection (not narrowed by the map filters)
 // dataYears: every year that has data in the layer, or null if that could not be read
+// The guideline this tab checks against, shown at the top of the tab and in the criteria note.
+export const TIA_STANDARD = "City of Ottawa TIA Guidelines (2026)";
+export const TIA_STANDARD_SENTENCE = "City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026)";
+
 export default function ScreeningPanel({ features, dataYears, filtersActive, onHighlightLocation, highlightGeoId }) {
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(null);
@@ -125,7 +129,13 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
 
   return (
     <div>
-      <div style={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 8, padding: "12px 14px", marginBottom: 10 }}>
+      <div style={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "12px 14px", marginBottom: 10 }}>
+        <div data-testid="screening-standard" style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--accent)", fontWeight: 700, marginBottom: 4 }}>
+          {TIA_STANDARD}
+        </div>
+        <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5, marginBottom: 6 }}>
+          Each location is checked against the TIA collision criteria (see below).
+        </div>
         <div data-testid="screening-headline" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-strong)", fontFamily: FONT }}>
           {totals.flagged} of {totals.locations} locations flagged
         </div>
@@ -179,7 +189,7 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
       )}
 
       <details style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.6, marginTop: 8, paddingBottom: 16 }}>
-        <summary style={{ cursor: "pointer" }}>How locations are flagged</summary>
+        <summary style={{ cursor: "pointer" }}>TIA collision criteria: how locations are flagged</summary>
         <div style={{ marginTop: 6 }}>
           A location (intersection or mid-block segment, as the City classifies it) is flagged if, within the last {win.years.length} years of data, it has any of:
           <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
@@ -188,7 +198,7 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
             <li>{IMPACT_THRESHOLD} or more head-on, angle or turning-movement collisions of any one type</li>
             <li>{REAR_THRESHOLD} or more rear-end or sideswipe collisions of any one type</li>
           </ul>
-          Head-on is the City's "approaching" impact type. These are the collision criteria to check for the City of Ottawa's TIA guidelines (2026). Click a location to see it on the map and its counts.
+          Head-on is the City's "approaching" impact type. These are the collision criteria in the {TIA_STANDARD_SENTENCE}. Click a location to see it on the map and its counts.
         </div>
       </details>
     </div>
