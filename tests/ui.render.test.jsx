@@ -19,12 +19,12 @@ describe("filter bar", () => {
     expect(html).not.toContain("Non-fatal Injury");
     expect(html).not.toContain("level unknown");     // only offered when the data needs it
     expect(html).not.toContain(">2020<");          // the year list is hidden until the dropdown opens
-    expect(html).not.toContain("Clear all");        // nothing active yet
+    expect(html).not.toContain("Clear All");        // nothing active yet
   });
   it("active filters are summarised and can be cleared", () => {
     const html = bar({ ...none, years: ["2019", "2020"], severity: ["Fatal"] }).replace(/<!-- -->/g, "");
     expect(html).toContain("2019, 2020");
-    expect(html).toContain("Clear all");
+    expect(html).toContain("Clear All");
     expect(html).toContain("5 / 9 shown");
     expect(bar({ ...none, years: ["2019", "2020", "2021"] })).toContain("3 selected");
   });
@@ -82,12 +82,12 @@ describe("filter dropdowns show 'All' as everything ticked", () => {
   });
   it("offers Deselect all while everything is ticked, both links once a filter is set (no separate 'Clear')", () => {
     const all = open([]);
-    expect(all).toContain(">Deselect all<");
-    expect(all).not.toContain(">Select all<");
+    expect(all).toContain(">Deselect All<");
+    expect(all).not.toContain(">Select All<");
     expect(all).not.toContain(">Clear<");
     const some = open(["Angle"]);
-    expect(some).toContain(">Select all<");
-    expect(some).toContain(">Deselect all<");
+    expect(some).toContain(">Select All<");
+    expect(some).toContain(">Deselect All<");
   });
   it("picking from nothing: the first tick becomes the whole filter, and a lone option stays 'no filter'", () => {
     expect(pickFromNone(["a", "b", "c"], "b")).toEqual(["b"]);
@@ -152,8 +152,8 @@ describe("Select all / Deselect all wording is the same everywhere", () => {
   it("the Filter Locations list uses the same two labels as the dropdowns", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("../src/RepeatLocations.jsx", import.meta.url), "utf8");
-    expect(src).toMatch(/>Select all<\/button>/);
-    expect(src).toMatch(/>Deselect all<\/button>/);
+    expect(src).toMatch(/>Select All<\/button>/);
+    expect(src).toMatch(/>Deselect All<\/button>/);
     expect(src).not.toMatch(/>None<\/button>/);
   });
 });
@@ -195,11 +195,11 @@ describe("selection modes: corridor first and default, with plain-language label
     const { readFileSync } = await import("node:fs");
     const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
     const ids = [...app.matchAll(/\{ id: "(corridor|polygon|radius)",\s+label: "([^"]+)"/g)].map(m => [m[1], m[2]]);
-    expect(ids).toEqual([["corridor", "Along a street"], ["polygon", "Draw an area"], ["radius", "Around a point"]]);
+    expect(ids).toEqual([["corridor", "Street Corridor"], ["polygon", "Custom Area"], ["radius", "Point Radius"]]);
     expect(app).toMatch(/export const DEFAULT_SELECTION_MODE = "corridor";/);
     expect(app).toMatch(/useState\(DEFAULT_SELECTION_MODE\)/);
     expect(app).toMatch(/useState\(DEFAULT_SELECTION_MODE !== "radius"\)/);     // opens ready to draw
-    expect(app).toContain(">SELECT AREA</span>");
+    expect(app).toContain(">STUDY AREA</span>");
     expect(app).not.toMatch(/\( \) Radius|\[ \] Polygon|~ Corridor/);
     expect(app).toContain("{drawing ? `✎ ${m.label}` : m.label}");             // the label stays visible while drawing
   });
@@ -214,5 +214,38 @@ describe("side panel scrolling reaches the end of every tab", () => {
     expect(stats).not.toMatch(/flexDirection: "column", height: "100%"/);
     const loc = readFileSync(new URL("../src/RepeatLocations.jsx", import.meta.url), "utf8");
     expect(loc).toContain('overflowY: "auto", flex: 1, minHeight: 0');
+  });
+});
+
+describe("corridor width label", () => {
+  it("reads Corridor width, with no each-side note", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/CorridorPanel.jsx", import.meta.url), "utf8");
+    expect(src).toContain(">Corridor Width</div>");
+    expect(src).not.toMatch(/Total width|each side of the line/);
+  });
+});
+
+describe("labels name the thing, in Title Case", () => {
+  const { readFileSync } = require("node:fs");
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  it("uses the agreed names", () => {
+    const stats = src("StatsPanel.jsx"), bar = src("FilterBar.jsx"), app = src("App.jsx"), loc = src("RepeatLocations.jsx"), cor = src("CorridorPanel.jsx");
+    expect(stats).toMatch(/label: "TIA Screening".*\n.*label: "Statistics".*\n.*label: "Locations"/);
+    expect(stats).toContain(">Collisions by Year<");
+    expect(bar).toContain(">Road Users</span>");
+    expect(bar).toMatch(/>Map Display<\/span>\s*<Chip[^>]*>Heat Map<\/Chip>/);
+    expect(app).toContain(">RADIUS</span>");
+    expect(app).toContain(">STUDY AREA</span>");
+    expect(app).toMatch(/Statistics\{filteredCollisions\.length/);
+    expect(loc).toContain(">Repeat Locations</button>");
+    expect(loc).toContain('label: "Unknown Injury"');
+    expect(cor).toContain(">Add Corridor</button>");
+    expect(app).toContain(">Redraw</button>");
+  });
+  it("has none of the old wording or decorations left", () => {
+    const all = ["StatsPanel.jsx", "FilterBar.jsx", "App.jsx", "RepeatLocations.jsx", "CorridorPanel.jsx", "ShareMenu.jsx", "ReportPage.jsx"].map(src).join("\n");
+    for (const old of [">Involves<", ">DISTANCE<", "🔁", "+ Add corridor", "~ Redraw", "Year-over-Year", "Inj. unk.", ">Heatmap<", '"Heatmap"', ">Log out<", ">Select all<", ">Deselect all<", ">Clear all<", ">Cancel line<", '"By frequency"', '"Copy link"', '"Save settings…"'])
+      expect(all, old).not.toContain(old);
   });
 });

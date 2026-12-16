@@ -17,7 +17,7 @@ describe("Severity Patterns on the Stats tab", () => {
     expect(html).toMatch(/data-location-type="all"[^>]*>All <span[^>]*>\(14\)/);
     expect(html).toMatch(/aria-checked="true" data-location-type="all"/);
     expect(html).toMatch(/Intersections <span[^>]*>\(13\)/);
-    expect(html).toMatch(/Mid-block <span[^>]*>\(1\)/);
+    expect(html).toMatch(/Mid-Block <span[^>]*>\(1\)/);
   });
   it("draws a bar per collision type with n and the serious share", () => {
     expect(html).toContain('data-type="Angle"');

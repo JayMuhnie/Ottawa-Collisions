@@ -46,7 +46,7 @@ describe("Excel: Severity Patterns sheet with native charts", () => {
     expect(wb.worksheets.map(w => w.name)).toEqual(["Summary", SEVERITY_SHEET, "Collisions", "Lookups"]);
     const ws = wb.getWorksheet(SEVERITY_SHEET);
     const col1 = []; ws.getColumn(1).eachCell(c => col1.push(String(c.value)));
-    expect(col1).toEqual(expect.arrayContaining(["All locations", "Intersections", "Mid-block", "Angle", "Rear-End", "Single Vehicle", "Daylight", "Dawn or dusk", "Dark"]));
+    expect(col1).toEqual(expect.arrayContaining(["All locations", "Intersections", "Mid-Block", "Angle", "Rear-End", "Single Vehicle", "Daylight", "Dawn or dusk", "Dark"]));
   });
   it("adds one chart per block, each linked from the sheet through a drawing", async () => {
     const { zip } = await build();

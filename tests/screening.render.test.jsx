@@ -1,3 +1,4 @@
+const txt = (h) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
@@ -32,9 +33,9 @@ describe("screening panel", () => {
 
   it("headline and the last 5 years of data, skipping the missing 2023", () => {
     const h = panel();
-    expect(h).toContain("2 of 3 locations flagged");
+    expect(txt(h)).toContain("2 of 3 locations flagged");
     expect(h).toContain("Last 5 years of data: 2019–2022, 2024");
-    expect(h).toContain("skips 2023, which isn&#x27;t in the City&#x27;s data");
+    expect(h).toContain("2023 not published by the City");
     expect(h).not.toContain("4 of 5");
     expect(h).not.toContain("Types added together");           // one counting rule only
     expect(h).not.toContain("Counting rule");
@@ -82,10 +83,10 @@ describe("screening panel", () => {
     const old = [...many(5, "0001", 2018, { type: "angle" }), ...many(5, "0002", 2022, { type: "angle" })];
     const h = panel({ features: old });
     expect(h).toContain("Last 5 years of data: 2019–2022, 2024");
-    expect(h).toContain("1 of 1 locations flagged");        // the 2018 location is outside that window
+    expect(txt(h)).toContain("1 of 1 location flagged");        // the 2018 location is outside that window
     const fallback = panel({ features: old, dataYears: null });
     expect(fallback).toContain("Last 5 years of data: 2018–2022");   // only when the layer's years are unknown
-    expect(fallback).toContain("2 of 2 locations flagged");
+    expect(txt(fallback)).toContain("2 of 2 locations flagged");
   });
 
   it("labels the collision count of each row", () => {
@@ -113,11 +114,11 @@ describe("side panel tabs", () => {
   it("opens on Collision Patterns; the pie, road surface and weather charts are gone", () => {
     const h = html(<StatsPanel collisions={features} allCollisions={features} loading={false} onHighlightLocation={noop}
       highlightGeoId={null} onExcludedChange={noop} excludedGeoIds={new Set()} screeningFeatures={features} dataYears={LAYER_YEARS} filtersActive={false} />);
-    expect(h).toContain("Collision Patterns");
-    expect(h).toContain("Filter Locations");
-    expect(h).not.toContain("Screening");
-    expect(h).not.toMatch(/>Locations</);          // the old tab name
-    expect(h).toContain("2 of 3 locations flagged");
+    expect(h).toMatch(/>TIA Screening</);
+    expect(h).toMatch(/>Statistics</);
+    expect(h).toMatch(/>Locations</);
+    expect(h).not.toMatch(/>Collision Patterns<|>Filter Locations<|>Stats</);   // the old tab names
+    expect(txt(h)).toContain("2 of 3 locations flagged");
     for (const gone of ["Severity Breakdown", "Road Surface", "Weather Conditions"]) expect(h).not.toContain(gone);
   });
   it("still shows the empty-state prompt when nothing is loaded", () => {
@@ -151,5 +152,21 @@ describe("the Collision Patterns tab names the TIA guideline up front", () => {
     expect(h.slice(std, std + 400)).toContain("City of Ottawa TIA Guidelines (2026)");
     expect(std).toBeLessThan(h.indexOf('data-testid="screening-headline"'));
     expect(h).toContain("TIA collision criteria: how locations are flagged");
+  });
+});
+
+describe("TIA screening title block", () => {
+  it("title, guideline, the result as a number with a bar, then the years; no explanatory sentence", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const React = (await import("react")).default;
+    const { default: ScreeningPanel, SCREENING_TITLE } = await import("../src/ScreeningPanel.jsx");
+    const f = (id, props) => ({ properties: { OBJECTID: id, Accident_Year: 2024, Location: `L${id} @ X (000${id})`, Geo_ID: `000${id}`, Max_Injury: "None", Classification_Of_Accident: "03 - P.D. only", Initial_Impact_Type: "02 - Angle", ...props }, geometry: { coordinates: [-75.7, 45.4] } });
+    const h = renderToStaticMarkup(React.createElement(ScreeningPanel, { features: [f(1, { num_of_pedestrians: 1 }), f(2), f(3), f(4)], dataYears: [2024] }));
+    expect(SCREENING_TITLE).toBe("TIA Collision Screening");
+    const order = ["TIA Collision Screening</h3>", 'data-testid="screening-standard"', 'data-testid="screening-headline"', 'data-testid="screening-bar"', 'data-testid="screening-years"'].map(x => h.indexOf(x));
+    order.forEach(i => expect(i).toBeGreaterThan(-1));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(h).toContain('data-testid="screening-bar" style="width:25%');
+    expect(h).not.toContain("Each location is checked");
   });
 });

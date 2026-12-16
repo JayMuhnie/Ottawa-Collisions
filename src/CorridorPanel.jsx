@@ -57,17 +57,17 @@ export default function CorridorPanel({
 
       <div style={{ display: "flex", gap: 6, margin: "8px 0 10px" }}>
         {drawing ? (
-          <button onClick={onCancelDraw} style={{ ...chip(false), flex: 1, padding: "6px 9px" }}>Cancel line</button>
+          <button onClick={onCancelDraw} style={{ ...chip(false), flex: 1, padding: "6px 9px" }}>Cancel Line</button>
         ) : (
-          <button onClick={onAdd} style={{ ...chip(true), flex: 1, padding: "6px 9px" }}>+ Add corridor</button>
+          <button onClick={onAdd} style={{ ...chip(true), flex: 1, padding: "6px 9px" }}>Add Corridor</button>
         )}
         {corridors.length > 0 && (
-          <button onClick={onClear} style={{ ...chip(false), padding: "6px 9px" }}>Clear all</button>
+          <button onClick={onClear} style={{ ...chip(false), padding: "6px 9px" }}>Clear All</button>
         )}
       </div>
 
-      <div style={{ ...small, marginBottom: 5 }}>Total width</div>
-      <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4 }}>
+      <div style={{ ...small, marginBottom: 5 }}>Corridor Width</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 10 }}>
         {WIDTH_PRESETS.map(w => (
           <button key={w} onClick={() => onWidth(w)} style={chip(widthM === w)}>{w} m</button>
         ))}
@@ -77,7 +77,7 @@ export default function CorridorPanel({
           onBlur={commit}
           onKeyDown={e => e.key === "Enter" && commit()}
           aria-label="Corridor width in metres"
-          title="Custom total width in metres (10 to 500)"
+          title="Custom corridor width in metres (10 to 500)"
           style={{
             background: "var(--surface-2)", border: `1px solid ${WIDTH_PRESETS.includes(widthM) ? "var(--border)" : "var(--accent)"}`,
             borderRadius: 4, color: "var(--text-strong)", padding: "3px 6px", fontSize: 11, width: 52,
@@ -85,9 +85,6 @@ export default function CorridorPanel({
           }}
         />
         <span style={{ fontSize: 10, color: "var(--text-dim)" }}>m</span>
-      </div>
-      <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 10 }}>
-        {Math.round(widthM / 2)} m each side of the line
       </div>
 
       <label style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 11.5, cursor: "pointer", lineHeight: 1.35 }}>

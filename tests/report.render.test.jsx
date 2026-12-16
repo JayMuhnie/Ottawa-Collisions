@@ -76,7 +76,7 @@ describe("report header tiles and map style option", () => {
     expect(html).not.toContain(">Cyc<");
   });
   it("offers Heatmap, Circles and Points, with Heatmap chosen to start with", () => {
-    expect(html).toMatch(/data-map-style="heat"[^>]*>Heatmap</);
+    expect(html).toMatch(/data-map-style="heat"[^>]*>Heat Map</);
     expect(html).toMatch(/data-map-style="points"[^>]*>Points</);
     expect(html).toMatch(/data-map-style="circles"[^>]*>Circles</);
     expect(html).toMatch(/aria-checked="true"[^>]*data-map-style="heat"|data-map-style="heat"[^>]*aria-checked="true"|aria-checked="true"[^>]*title="[^"]*"[^>]*data-map-style="heat"/);
@@ -111,7 +111,7 @@ describe("heatmap basis option in the report", () => {
       return { labels: [...h.matchAll(/data-heat-basis="(\w+)"[^>]*>([^<]*)</g)].map(m => m[2]), on: [...h.matchAll(/<button[^>]*aria-checked="true"[^>]*>/g)].map(m => m[0].match(/data-heat-basis="(\w+)"/)?.[1]).filter(Boolean) };
     } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
   };
-  it("offers By frequency and By severity", () => expect(checked(null).labels).toEqual(["By frequency", "By severity"]));
+  it("offers By Frequency and By Severity", () => expect(checked(null).labels).toEqual(["By Frequency", "By Severity"]));
   it("nothing saved: collisions (frequency)", () => expect(checked(null).on).toEqual(["frequency"]));
   it("saved severity: severity-weighted", () => expect(checked("severity").on).toEqual(["severity"]));
   it("anything else saved: frequency", () => expect(checked("banana").on).toEqual(["frequency"]));

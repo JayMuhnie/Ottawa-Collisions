@@ -50,12 +50,12 @@ function IncludeBox({ isExcluded, onClick }) {
 // Wide panel: the locations as a table, sorted by any column (click a header; click again to reverse)
 export const TABLE_COLUMNS = [
   { id: "name", label: "Location", value: l => l.name.replace(/\s*\([^)]*\)\s*$/, ""), text: true },
-  { id: "kind", label: "Type", value: l => (isMidblock(l) ? "Mid-block" : "Intersection"), text: true },
+  { id: "kind", label: "Type", value: l => (isMidblock(l) ? "Mid-Block" : "Intersection"), text: true },
   { id: "total", label: "Collisions", value: l => l.features.length },
   { id: "fatal", label: "Fatal", value: l => l.fatal, color: "var(--red)" },
   { id: "major", label: "Major", value: l => l.major, color: "var(--orange)" },
   { id: "minor", label: "Minor", value: l => l.minor, color: "var(--yellow)", title: "Minor and minimal injuries" },
-  { id: "injuryUnknown", label: "Inj. unk.", value: l => l.injuryUnknown, title: "Injury, level unknown" },
+  { id: "injuryUnknown", label: "Unknown Injury", value: l => l.injuryUnknown, title: "Injury, level unknown" },
   { id: "pdo", label: "PDO", value: l => l.pdo, title: "Property damage only" },
   { id: "injuryPct", label: "% Injury", value: l => (l.features.length ? (l.fatal + l.major + l.minor + l.injuryUnknown) / l.features.length : 0), pct: true },
 ];
@@ -269,14 +269,14 @@ export default function RepeatLocations({ wide = false, allLocations, onHighligh
             background: "none", border: `1px solid ${border}`, borderRadius: 4,
             color: accent, padding: "2px 7px", fontSize: 10, cursor: "pointer",
             fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-          }} title="Include every location again">Select all</button>
+          }} title="Include every location again">Select All</button>
         )}
         {excludedCount < allLocations.length && (
           <button onClick={handleDeselectAll} style={{
             background: "none", border: `1px solid ${border}`, borderRadius: 4,
             color: "var(--text-dim)", padding: "2px 7px", fontSize: 10, cursor: "pointer",
             fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-          }} title="Leave out every location, then tick the ones you want back">Deselect all</button>
+          }} title="Leave out every location, then tick the ones you want back">Deselect All</button>
         )}
 
         <button onClick={() => setRepeatOnly(r => !r)} style={{
@@ -288,7 +288,7 @@ export default function RepeatLocations({ wide = false, allLocations, onHighligh
           fontWeight: repeatOnly ? 700 : 400,
           fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
           whiteSpace: "nowrap", transition: "all 0.15s",
-        }}>🔁 Repeats only</button>
+        }}>Repeat Locations</button>
       </div>
 
       {/* List */}

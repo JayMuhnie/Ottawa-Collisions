@@ -81,7 +81,7 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 
 ## Excel export
 
-"Export Excel" saves exactly the collisions the app is showing (the same filtered selection as the map, Stats tab and report), in four sheets:
+"Export Excel" saves exactly the collisions the app is showing (the same filtered selection as the map, Statistics tab and report), in four sheets:
 
 - **Summary**: the same three tables as the print report.
 - **Severity Patterns**: see below.
@@ -94,17 +94,21 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 
 Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
 
+## Labels
+
+Controls are named for what they are, in Title Case: the **Study Area** buttons (Street Corridor, Custom Area, Point Radius), the **Radius** distances, the filter groups (Year, Severity, Impact Type, **Road Users**, **Map Display**: Heat Map and Circles), and the side panel tabs **TIA Screening**, **Statistics** and **Locations**. Helper text stays in ordinary sentences.
+
 ## Wide side panel
 
 On wide windows a small tab on the panel's left edge, halfway down (‹ / ›), switches the side panel between its normal width (340 px) and about half the window (560–900 px). The choice is remembered in the browser; on narrow windows the panel slides over the map as before and the tab is hidden. The map resizes with it. In the wide panel:
 
-- **Collision Patterns**: the location cards in two columns, with full names.
+- **TIA Screening**: the location cards in two columns, with full names.
 - **Stats**: the six headline numbers in one row; the year trend; then the two Severity Patterns charts side by side under their All / Intersections / Mid-block switch. (The separate collision-type count chart was removed: Severity by Collision Type shows the same types with *n*.)
-- **Filter Locations**: a table (location, type, collisions, fatal, major, minor, injury level unknown, PDO, % injury), sorted by clicking any heading (again to reverse); excluded locations stay at the bottom. Click a row to highlight it on the map and list its collisions.
+- **Locations**: a table (location, type, collisions, fatal, major, minor, injury level unknown, PDO, % injury), sorted by clicking any heading (again to reverse); excluded locations stay at the bottom. Click a row to highlight it on the map and list its collisions.
 
-## Severity patterns (Stats tab and Excel)
+## Severity patterns (Statistics tab and Excel)
 
-The Stats tab ends with **Severity Patterns**, switchable between **All**, **Intersections** and **Mid-block** (the City's naming: "A @ B" is an intersection, "A btwn B & C" or a Geo_ID starting "__" is mid-block; collisions with no location count under All only):
+The Statistics tab ends with **Severity Patterns**, switchable between **All**, **Intersections** and **Mid-block** (the City's naming: "A @ B" is an intersection, "A btwn B & C" or a Geo_ID starting "__" is mid-block; collisions with no location count under All only):
 
 - **Severity by collision type**: one 100% bar per type, in the map's severity colours, with *n* and the share that were serious.
 - **Serious-injury rate by lighting and weather**: Daylight, Dawn or dusk and Dark (the City's `Light` codes; it has no "artificial" codes, so dark is one row) against Clear, Rain, Snow or ice (snow, freezing rain, drifting snow) and Other (wind, fog, other). Shaded on the heatmap's yellow-to-red ramp from 0% to the highest rate shown. Cells with fewer than 10 collisions show "–". Collisions with unknown or "other" lighting, or unknown weather, are left out and counted in a note.
@@ -118,18 +122,18 @@ The address bar always holds the current selection, filters and excluded locatio
 
 ## Look and layout
 - **Light / dark theme:** the sun/moon button in the header; the choice is remembered. Colours live in `src/theme.css`.
-- **Narrow windows (under 1100 px):** the statistics panel becomes a slide-over opened with the "Stats" button on the map.
-- **Filters:** Year and Type are dropdowns with checkboxes; selected chips are filled and show a ✕. A new selection starts on the **last 5 years of data** (the same years the Collision Patterns tab uses, so 2019–2022 and 2024 while the City has no 2023), which also applies to the map, the stats, the report and the Excel export. The Year dropdown has a **Last 5 years** shortcut. In both dropdowns "All" is shown as every box ticked: untick a box to leave it out, tick them all (or press **Select all**, or the ✕ on the button) to go back to All. **Deselect all** empties the ticks so you can pick just the few you want: nothing is filtered until you tick the first box, which then becomes the whole filter (a filter that hides everything is never applied), and closing the menu without picking leaves the filter as it was. The Filter Locations tab uses the same Select all / Deselect all wording. Shared links, saved settings and the last-session restore keep the years they were saved with.
-- **Filter Locations tab:** tick or untick locations to include or exclude them from the map, stats, report and export. The list follows the map filters; excluded locations stay listed so they can be put back.
+- **Narrow windows (under 1100 px):** the statistics panel becomes a slide-over opened with the "Statistics" button on the map.
+- **Filters:** Year and Impact Type are dropdowns with checkboxes; selected chips are filled and show a ✕. A new selection starts on the **last 5 years of data** (the same years the TIA Screening tab uses, so 2019–2022 and 2024 while the City has no 2023), which also applies to the map, the stats, the report and the Excel export. The Year dropdown has a **Last 5 years** shortcut. In both dropdowns "All" is shown as every box ticked: untick a box to leave it out, tick them all (or press **Select All**, or the ✕ on the button) to go back to All. **Deselect All** empties the ticks so you can pick just the few you want: nothing is filtered until you tick the first box, which then becomes the whole filter (a filter that hides everything is never applied), and closing the menu without picking leaves the filter as it was. The Locations tab uses the same Select All / Deselect All wording. Shared links, saved settings and the last-session restore keep the years they were saved with.
+- **Locations tab:** tick or untick locations to include or exclude them from the map, stats, report and export. The list follows the map filters; excluded locations stay listed so they can be put back.
 - **Print report:** accent rule under the title, and a footer with the data source and "Page X of Y" (page numbers need a recent Chrome or Edge).
 - **Report preview theme:** the on-screen preview of the report follows the app's light or dark theme (colours are variables in `REPORT_THEMES` in `src/ReportPage.jsx`). Printing and saving as PDF are always black on white.
 - **Pedestrian and cyclist symbols:** collisions involving a pedestrian or cyclist are drawn as simple line figures (`src/icons.jsx`, shared by the map and the legend) in the severity colour with a thin white outline, no glow. Both shown together when both were involved.
 - **Pedestrian and cyclist columns:** in the "All Locations" summary tables (report and Excel) these columns count collisions that are already in the Collisions total. They are never added to it, and a collision involving both is counted once in the total and once in each column. A note under each table says so. Tests: `tests/reportTables.test.js`.
 
 ## Corridor selection
-The app opens in **Along a street** (corridor) mode, ready to draw. The **Select area** buttons offer, in order, Along a street, Draw an area (polygon) and Around a point (radius). Searching an address switches to Around a point. In corridor mode, click along a street, and double-click to finish the line (the double-click is the last point). Use **+ Add corridor** for more lines; the records are the union of all lines, so nothing is counted twice. Drag a point to move it, click a midpoint to add a bend, right-click a point to remove it.
+The app opens in **Street Corridor** mode, ready to draw. The **Study Area** buttons offer, in order, Street Corridor, Custom Area (a drawn polygon) and Point Radius. Searching an address switches to Point Radius. In corridor mode, click along a street, and double-click to finish the line (the double-click is the last point). Use **Add Corridor** for more lines; the records are the union of all lines, so nothing is counted twice. Drag a point to move it, click a midpoint to add a bend, right-click a point to remove it.
 
-- **Width** is the total width (30 / 50 / 100 m or custom, 10 to 500 m); half of it falls on each side of the line.
+- **Corridor width** is the total width (30 / 50 / 100 m or custom, 10 to 500 m), centred on the line.
 - Line ends are cut square where you stop; bends are rounded.
 - **Include the whole intersection** (on by default) also pulls in every record that shares a location ID with a selected one, flagged as outside the area, the same as for circles and polygons.
 - Corridors work with the share link, the settings file, the last-session restore, and the Excel summary. The geometry is in `src/corridor.js` and is tested against an independent great-circle calculation (`tests/corridor.test.js`).
@@ -137,9 +141,11 @@ The app opens in **Along a street** (corridor) mode, ready to draw. The **Select
 ## Map in the PDF report
 The report has an **Include map** checkbox in its toolbar (remembered between visits). The map is drawn by `src/staticMap.js`: Esri light-gray tiles, the selection area (circle, polygon or corridor bands), the collisions coloured by severity, a legend, north arrow, scale bar and the Esri credit. It is framed to the selection, so it looks the same on any screen. If the basemap tiles cannot be loaded, the map is still drawn (dots and area on a plain background) and the caption says so. Tests: `tests/staticMap.test.js`. Next to the checkbox, **Heatmap / Points** chooses the style (remembered between visits; Heatmap to start with). Heatmap shows where collisions are concentrated. A second option, **By frequency / By severity** (remembered; By frequency to start with), chooses what the heat is made of: **By frequency** counts every collision the same (frequency); **By severity** uses EPDO factors (equivalent property-damage-only): fatal 100, major injury 100, minor/minimal injury 10, property damage only 1, so one fatal counts as 100 property-damage collisions. Injuries of unknown level count as minor; non-reportable and unclassified count as property damage only. The map key and caption always say which is shown, so a printed report is unambiguous. The live map's heatmap has the same switch in its legend box; there, full red is set from the busiest ~25 m cell in the data shown (`heatPeak`), so busy and quiet intersections are told apart. The factors are in `EPDO_FACTORS` in `src/heat.js` and are the weights given for TAC's 2010 *National Guidelines for the Network Screening of Collision-Prone Locations*, as quoted in Duckworth et al. (Alberta Transportation, TAC 2011 conference paper). The guideline itself has not been checked, and other agencies use other factors (that paper also lists 40/40/3/1, from Alberta cost proportions). Change `EPDO_FACTORS` to match your own agency's. Its colours are a pale-yellow-to-deep-red ramp (`HEAT_GRADIENT`), relative to the area shown: deep red is the busiest spot of that selection, so it reads the same for 5 collisions or 500. The blobs are added up as decimal numbers (not as canvas opacity, which is 8-bit and left visible rings once many faint blobs piled up) and the busiest pixel is then set to the top colour. It is drawn in `src/heat.js`, on its own canvas so the map image can still be exported. Tests: `tests/heat.test.js`. It is not in the Excel export.
 
-## Collision Patterns tab
+## TIA Screening tab
 
-The side panel opens on **Collision Patterns**, which screens locations against the collision criteria in the City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026). The tab says so at the top, in an accent-coloured "City of Ottawa TIA Guidelines (2026)" line above the result. The tab checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
+The tab opens with a title block: **TIA Collision Screening**, the guideline it checks against (City of Ottawa TIA Guidelines (2026)), the number of locations flagged out of all locations with a bar showing the share, and the years of data used (with a note when the City hasn't published a year).
+
+The side panel opens on **TIA Screening**, which screens locations against the collision criteria in the City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026). The tab says so at the top, in an accent-coloured "City of Ottawa TIA Guidelines (2026)" line above the result. The tab checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
 
 | Criterion | Rule |
 |---|---|
@@ -150,12 +156,12 @@ The side panel opens on **Collision Patterns**, which screens locations against 
 
 - **Window:** the last 5 years **of data**, not the last 5 calendar years. The app reads which years the City's layer has (the distinct `Accident_Year` values, once at start-up) and takes the newest 5. With no 2023 in the layer, that is 2019–2022 and 2024, and the panel says it skips 2023. If the service can't list the years, the years of the selection are used instead (skipping the known gap in `KNOWN_MISSING_YEARS` in `src/screening.js`) and the panel says so. The window length is fixed at 5 (the thresholds are written for 5), so there is no selector.
 - **Counting:** every impact type is counted on its own, so 5 angle collisions flag but 3 angle + 2 turning do not.
-- **Filters:** the map filters (severity, type, involvement, or a year selection other than the last 5 years of data) do not apply to this tab, because the rules need every collision at a location. Locations excluded on the Filter Locations tab are left out.
+- **Filters:** the map filters (severity, type, involvement, or a year selection other than the last 5 years of data) do not apply to this tab, because the rules need every collision at a location. Locations excluded on the Locations tab are left out.
 - **Tests:** `tests/screening.test.js` covers each threshold edge (4 vs 5, 9 vs 10), the window edges (including jumping over the missing 2023), grouping and ranking, and compares everything against an independent calculation on synthetic data.
 
 ## Injury levels
 
-Severity everywhere in the app (map colours, filter, legend, Stats, Collision Patterns, report and Excel summary tables) comes from one function, `collisionSeverity()` in `src/utils.js`. It uses the City's `Max_Injury` column, the highest injury level in the collision, together with the classification:
+Severity everywhere in the app (map colours, filter, legend, Stats, TIA Screening, report and Excel summary tables) comes from one function, `collisionSeverity()` in `src/utils.js`. It uses the City's `Max_Injury` column, the highest injury level in the collision, together with the classification:
 
 | Shown as | When |
 |---|---|
@@ -168,7 +174,7 @@ Severity everywhere in the app (map colours, filter, legend, Stats, Collision Pa
 - If `Max_Injury` and the classification disagree, the more serious one wins.
 - Only `Max_Injury` is used for reporting. The `num_of_major`, `num_of_minor` etc. counts are not used.
 - The raw data is not changed: the Excel Collisions sheet still carries every raw column.
-- `Max_Injury` is read by its words ("Major", "03 - Major", "MAJOR INJURY"). A bare number is not guessed at. If values can't be read, or the column is missing, the Collision Patterns tab says so and lists them.
+- `Max_Injury` is read by its words ("Major", "03 - Major", "MAJOR INJURY"). A bare number is not guessed at. If values can't be read, or the column is missing, the TIA Screening tab says so and lists them.
 - Old shared links with the severity "Non-fatal Injury" open as Major + Minor/Minimal (+ level unknown).
 - Tests: `tests/severity.test.jsx`.
 

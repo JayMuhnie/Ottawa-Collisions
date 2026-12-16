@@ -49,9 +49,9 @@ export default function ShareMenu({ onCopyLink, onSave, onLoad, canShare, messag
           background: "var(--bg-panel)", border: "1px solid var(--border-strong)", borderRadius: 8,
           boxShadow: "0 10px 28px var(--shadow)", padding: 4,
         }}>
-          {item("Copy link", "A link to this selection, filters and exclusions", onCopyLink, !canShare)}
-          {item("Save settings…", "Download a settings file you can reopen later", onSave, false)}
-          {item("Load settings…", "Open a saved settings file", onLoad, false)}
+          {item("Copy Link", "A link to this selection, filters and exclusions", onCopyLink, !canShare)}
+          {item("Save Settings…", "Download a settings file you can reopen later", onSave, false)}
+          {item("Load Settings…", "Open a saved settings file", onLoad, false)}
         </div>
       )}
     </div>

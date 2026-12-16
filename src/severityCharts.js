@@ -9,7 +9,7 @@ import { isMidblock } from "./reportTables.js";
 export const LOCATION_TYPES = [
   { id: "all", label: "All" },
   { id: "intersection", label: "Intersections" },
-  { id: "midblock", label: "Mid-block" },
+  { id: "midblock", label: "Mid-Block" },
 ];
 
 // "intersection" | "midblock" | null (no location name or ID, so it can't be told apart; these count only under All)

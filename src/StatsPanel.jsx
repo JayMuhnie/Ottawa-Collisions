@@ -38,9 +38,9 @@ const border = "var(--border)";
 
 // Tab ids are used in the code; the labels are what people read.
 const TABS = [
-  { id: "patterns", label: "Collision Patterns" },
-  { id: "stats", label: "Stats" },
-  { id: "locations", label: "Filter Locations" },
+  { id: "patterns", label: "TIA Screening" },
+  { id: "stats", label: "Statistics" },
+  { id: "locations", label: "Locations" },
 ];
 
 export default function StatsPanel({ wide = false, collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, locationFeatures, dataYears, filtersActive }) {
@@ -199,7 +199,7 @@ export default function StatsPanel({ wide = false, collisions, allCollisions, lo
             {/* Year trend */}
             {yearData.length > 1 && (
               <div style={S.card}>
-                <div style={S.sectionTitle}>Year-over-Year Trend</div>
+                <div style={S.sectionTitle}>Collisions by Year</div>
                 <ResponsiveContainer width="100%" height={130}>
                   <LineChart data={yearData} margin={{ top: 4, right: 8, bottom: 0, left: -20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" />

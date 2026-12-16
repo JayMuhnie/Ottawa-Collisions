@@ -63,6 +63,6 @@ describe("log out", () => {
     const { readFileSync } = await import("node:fs");
     const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
     expect(app).toContain('<form method="POST" action="/logout"');
-    expect(app).toContain(">Log out</button>");
+    expect(app).toContain(">Log Out</button>");
   });
 });

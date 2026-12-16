@@ -98,7 +98,7 @@ describe("saved theme", () => {
 describe("ThemePicker", () => {
   it("shows a Theme button naming the current scheme, with the list closed", () => {
     const html = renderToString(<ThemePicker value="sand" onChange={() => {}} />);
-    expect(html).toContain('aria-label="Colour theme: Sand and teal"');
+    expect(html).toContain('aria-label="Colour theme: Sand and Teal"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="listbox"');
   });

@@ -461,7 +461,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         </label>
         {mapOn && (
           <span role="radiogroup" aria-label="Map style" style={{ display: "inline-flex", border: "1px solid var(--r-btn-line)", borderRadius: 6, overflow: "hidden" }}>
-            {[["heat", "Heatmap", "Show where collisions are concentrated"], ["circles", "Circles", "One circle per location, its area showing how many collisions happened there"], ["points", "Points", "Show each collision as a dot coloured by severity"]].map(([id, label, tip]) => (
+            {[["heat", "Heat Map", "Show where collisions are concentrated"], ["circles", "Circles", "One circle per location, its area showing how many collisions happened there"], ["points", "Points", "Show each collision as a dot coloured by severity"]].map(([id, label, tip]) => (
               <button key={id} role="radio" aria-checked={mapStyle === id} title={tip} data-map-style={id} onClick={() => setMapStyle(id)} style={{
                 border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
                 background: mapStyle === id ? "var(--r-accent)" : "var(--r-btn)", color: mapStyle === id ? "var(--r-on-accent)" : "var(--r-muted)", fontWeight: mapStyle === id ? 600 : 400,
@@ -471,7 +471,7 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
         )}
         {mapOn && mapStyle === "heat" && (
           <span role="radiogroup" aria-label="Heatmap basis" style={{ display: "inline-flex", border: "1px solid var(--r-btn-line)", borderRadius: 6, overflow: "hidden" }}>
-            {[["frequency", "By frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
+            {[["frequency", "By Frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By Severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
               <button key={id} role="radio" aria-checked={heatBasis === id} title={tip} data-heat-basis={id} onClick={() => setHeatBasis(id)} style={{
                 border: "none", padding: "5px 11px", fontSize: 12, cursor: "pointer",
                 background: heatBasis === id ? "var(--r-accent)" : "var(--r-btn)", color: heatBasis === id ? "var(--r-on-accent)" : "var(--r-muted)", fontWeight: heatBasis === id ? 600 : 400,
@@ -544,13 +544,13 @@ export default function ReportPage({ collisions, locationLabel, boundary, onBack
             </h2>
             {map.image ? (
               <>
-                <img className="report-map" src={map.image.dataUrl} alt={map.image.mode === "heat" ? "Heatmap of collisions in the selection area" : map.image.mode === "circles" ? "Map of the selection area with a circle at each location, sized by its number of collisions" : "Map of the selection area with collisions coloured by severity"}
+                <img className="report-map" src={map.image.dataUrl} alt={map.image.mode === "heat" ? "Heat map of collisions in the selection area" : map.image.mode === "circles" ? "Map of the selection area with a circle at each location, sized by its number of collisions" : "Map of the selection area with collisions coloured by severity"}
                   style={{ display: "block", width: "100%", height: "auto", border: "1px solid var(--r-border)" }} />
                 <div style={{ fontSize: 10, color: "var(--r-dim)", marginTop: 6 }}>
                   {map.image.mode === "heat"
                     ? (map.image.heatBasis === "severity"
-                        ? `Heatmap of collision density, weighted by severity: fatal and major count ${EPDO_FACTORS["Fatal"]}, minor ${EPDO_FACTORS["Minor/Minimal Injury"]}, property damage only ${EPDO_FACTORS["Property Damage Only"]}. Colours are relative to this area: red is its highest-scoring spot`
-                        : "Heatmap by collision frequency (a count of collisions; severity is not considered). Colours are relative to this area: red is its busiest spot")
+                        ? `Heat map of collision density, weighted by severity: fatal and major count ${EPDO_FACTORS["Fatal"]}, minor ${EPDO_FACTORS["Minor/Minimal Injury"]}, property damage only ${EPDO_FACTORS["Property Damage Only"]}. Colours are relative to this area: red is its highest-scoring spot`
+                        : "Heat map by collision frequency (a count of collisions; severity is not considered). Colours are relative to this area: red is its busiest spot")
                     : map.image.mode === "circles"
                       ? `One circle per location: its area shows the number of collisions there, and its colour the most serious collision there${map.image.circles?.unplaced ? `. ${map.image.circles.unplaced} collision${map.image.circles.unplaced === 1 ? " has" : "s have"} no location and ${map.image.circles.unplaced === 1 ? "is" : "are"} not shown` : ""}`
                       : "Collisions are coloured by severity"}{boundary?.type === "corridor" ? "; the shaded bands are the corridors" : ""}.

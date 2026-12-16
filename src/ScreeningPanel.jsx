@@ -106,6 +106,7 @@ function Row({ loc, wide = false, expanded, highlighted, onClick }) {
 // dataYears: every year that has data in the layer, or null if that could not be read
 // The guideline this tab checks against, shown at the top of the tab and in the criteria note.
 export const TIA_STANDARD = "City of Ottawa TIA Guidelines (2026)";
+export const SCREENING_TITLE = "TIA Collision Screening";
 export const TIA_STANDARD_SENTENCE = "City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026)";
 
 export default function ScreeningPanel({ wide = false, features, dataYears, filtersActive, onHighlightLocation, highlightGeoId }) {
@@ -129,21 +130,30 @@ export default function ScreeningPanel({ wide = false, features, dataYears, filt
 
   return (
     <div>
-      <div style={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "12px 14px", marginBottom: 10 }}>
-        <div data-testid="screening-standard" style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--accent)", fontWeight: 700, marginBottom: 4 }}>
+      {/* Title block: what this tab is, the guideline, the result, and the years it covers */}
+      <div data-testid="screening-summary" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 10, padding: "14px 16px", marginBottom: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="m9 14 2 2 4-4" />
+          </svg>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--text-strong)", fontFamily: FONT }}>{SCREENING_TITLE}</h3>
+        </div>
+        <div data-testid="screening-standard" style={{ fontSize: 12, color: "var(--text-dim)", margin: "2px 0 12px 26px" }}>
           {TIA_STANDARD}
         </div>
-        <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5, marginBottom: 6 }}>
-          Each location is checked against the TIA collision criteria (see below).
+        <div data-testid="screening-headline" style={{ display: "flex", alignItems: "baseline", gap: 8, fontFamily: FONT }}>
+          <span style={{ fontSize: 28, fontWeight: 700, color: "var(--text-strong)", lineHeight: 1 }}>{totals.flagged}</span>{" "}
+          <span style={{ fontSize: 14, color: "var(--text-dim)" }}>of {totals.locations} location{totals.locations === 1 ? "" : "s"} flagged</span>
         </div>
-        <div data-testid="screening-headline" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-strong)", fontFamily: FONT }}>
-          {totals.flagged} of {totals.locations} locations flagged
+        <div role="img" aria-label={`${totals.flagged} of ${totals.locations} locations flagged`}
+          style={{ height: 6, borderRadius: 3, background: "var(--surface-2)", margin: "10px 0", overflow: "hidden" }}>
+          <div data-testid="screening-bar" style={{ width: `${totals.locations ? (totals.flagged / totals.locations) * 100 : 0}%`, height: "100%", background: "var(--accent)" }} />
         </div>
-        <div data-testid="screening-years" style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 3, lineHeight: 1.5 }}>
+        <div data-testid="screening-years" style={{ fontSize: 12, color: "var(--text-dim)", lineHeight: 1.5 }}>
           Last {win.years.length} years of data: {yearRuns(win.years)}
           {win.skipped.length > 0 && (
-            <span data-testid="screening-gap" style={{ color: "var(--orange)" }}>
-              {" "}· skips {yearList(win.skipped)}, which {win.skipped.length > 1 ? "aren't" : "isn't"} in the City's data
+            <span data-testid="screening-gap" style={{ display: "block", color: "var(--orange)" }}>
+              {yearList(win.skipped)} not published by the City
             </span>
           )}
           {win.short && (

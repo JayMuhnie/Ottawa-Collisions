@@ -94,8 +94,8 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 6px 6px", fontSize: 10 }}>
             <span style={{ display: "inline-flex", gap: 10 }}>
-              {!allTicked && <button onClick={() => { setCleared(false); onChange([]); }} style={linkBtn}>Select all</button>}
-              {!cleared && <button onClick={() => setCleared(true)} style={linkBtn}>Deselect all</button>}
+              {!allTicked && <button onClick={() => { setCleared(false); onChange([]); }} style={linkBtn}>Select All</button>}
+              {!cleared && <button onClick={() => setCleared(true)} style={linkBtn}>Deselect All</button>}
             </span>
             {quick && quick.values.length > 0 && <button onClick={() => { setCleared(false); onChange([...quick.values]); }} style={linkBtn}>{quick.label}</button>}
           </div>
@@ -144,7 +144,7 @@ export default function FilterBar({
       <div style={S.group}>
         <span style={S.label}>Year</span>
         <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={250}
-          quick={{ label: "Last 5 years", values: defaultYears, summary: "Last 5 years of data" }} />
+          quick={{ label: "Last 5 Years", values: defaultYears, summary: "Last 5 years of data" }} />
       </div>
 
       <div style={S.divider} />
@@ -168,7 +168,7 @@ export default function FilterBar({
       <div style={S.divider} />
 
       <div style={S.group}>
-        <span style={S.label}>Involves</span>
+        <span style={S.label}>Road Users</span>
         <div style={{ display: "flex", gap: 4 }}>
           {[["Pedestrian", "pedestrian"], ["Cyclist", "cyclist"]].map(([label, val]) => (
             <Chip key={val} active={filters.involvement.includes(val)} color="var(--green)" onClick={() => toggleIn("involvement", val)}>{label}</Chip>
@@ -178,15 +178,18 @@ export default function FilterBar({
 
       <div style={S.divider} />
 
-      <Chip active={showHeatmap} onClick={onHeatmapToggle} title="Show collision density instead of individual dots">Heatmap</Chip>
-      {onCirclesToggle && <Chip active={showCircles} onClick={onCirclesToggle} title="One circle per location, sized by its number of collisions">Circles</Chip>}
+      <div style={S.group} role="group" aria-label="Map display">
+        <span style={S.label}>Map Display</span>
+        <Chip active={showHeatmap} onClick={onHeatmapToggle} title="Show collision density instead of individual dots">Heat Map</Chip>
+        {onCirclesToggle && <Chip active={showCircles} onClick={onCirclesToggle} title="One circle per location, sized by its number of collisions">Circles</Chip>}
+      </div>
 
       {hasFilters && (
         <button onClick={() => onFiltersChange({ years: [], types: [], severity: [], involvement: [] })} style={{
           background: "none", border: `1px solid ${border}`, borderRadius: 4,
           color: "var(--text-dim)", padding: "3px 10px", fontSize: 11, cursor: "pointer",
           fontFamily: FONT, whiteSpace: "nowrap",
-        }}>Clear all</button>
+        }}>Clear All</button>
       )}
 
       <div style={{ flex: 1 }} />

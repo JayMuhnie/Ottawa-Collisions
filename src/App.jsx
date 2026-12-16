@@ -50,9 +50,9 @@ const hdrBtn = { height: "var(--ctl-h)", boxSizing: "border-box", padding: "0 12
 
 // The three ways to pick a study area, in the order they appear. Labels are plain words; the hover hint says how to use each.
 export const SELECTION_MODES = [
-  { id: "corridor", label: "Along a street",  hint: "Click along one or more streets to draw a line; collisions near the line are selected. Double-click to finish." },
-  { id: "polygon",  label: "Draw an area",    hint: "Click points on the map to outline any shape; double-click to close it." },
-  { id: "radius",   label: "Around a point",  hint: "Click the map or search an address; collisions within the chosen distance are selected." },
+  { id: "corridor", label: "Street Corridor", hint: "Click along one or more streets to draw a line; collisions near the line are selected. Double-click to finish." },
+  { id: "polygon",  label: "Custom Area",     hint: "Click points on the map to outline any shape; double-click to close it." },
+  { id: "radius",   label: "Point Radius",    hint: "Click the map or search an address; collisions within the chosen distance are selected." },
 ];
 export const DEFAULT_SELECTION_MODE = "corridor";
 
@@ -642,13 +642,13 @@ export default function App() {
             <button type="submit" data-testid="logout" title="Sign out of this browser" style={{
               background: "none", border: "none", padding: "0 4px", height: "var(--ctl-h)",
               color: "var(--text-dim)", fontSize: 11, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3,
-            }}>Log out</button>
+            }}>Log Out</button>
           </form>
         </div>
 
         {/* How to pick the study area: corridor (default), drawn area, or a circle around a point */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }} role="group" aria-label="Choose how to select the study area">
-          <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>SELECT AREA</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }} role="group" aria-label="Study area">
+          <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>STUDY AREA</span>
           <div style={segGroup}>
             {SELECTION_MODES.map(m => {
               const on = selectionMode === m.id;
@@ -672,7 +672,7 @@ export default function App() {
         {/* Radius controls — only in radius mode */}
         {selectionMode === "radius" && (
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>DISTANCE</span>
+            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>RADIUS</span>
             <div style={segGroup}>
               {RADIUS_PRESETS.map(({ label, km }) => (
                 <button key={km} onClick={() => applyRadius(km)} style={{
@@ -724,7 +724,7 @@ export default function App() {
             <button onClick={clearDraw} style={{
               background: "none", border: `1px solid ${border}`,
               color: "var(--text)", ...hdrBtn,
-            }}>~ Redraw</button>
+            }}>Redraw</button>
             <button onClick={clearDraw} style={{
               background: "rgba(231,76,60,0.12)", border: "1px solid rgba(231,76,60,0.35)",
               ...hdrBtn, color: "var(--red)",
@@ -888,7 +888,7 @@ export default function App() {
                   </div>
                 )}
                 <div style={{ color: "var(--text-dim)", fontSize: 10 }}>
-                  {selectionMode === "radius" ? "Around a point · click the map or search an address" : selectionMode === "corridor" ? "Along a street · click along the street, double-click to finish" : "Draw an area · click to outline, double-click to close"}
+                  {selectionMode === "radius" ? "Point Radius · click the map or search an address" : selectionMode === "corridor" ? "Street Corridor · click along the street, double-click to finish" : "Custom Area · click to outline, double-click to close"}
                 </div>
               </div>
             </div>
@@ -911,7 +911,7 @@ export default function App() {
                 <span>Low</span><span>High</span>
               </div>
               <div role="radiogroup" aria-label="Heatmap basis" style={{ display: "flex", marginTop: 8, border: "1px solid var(--border)", borderRadius: 5, overflow: "hidden" }}>
-                {[["frequency", "By frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
+                {[["frequency", "By Frequency", "Every collision counts the same: shows where collisions are concentrated"], ["severity", "By Severity", "Serious collisions count more: fatal and major 100, minor 10, property damage only 1"]].map(([id, label, tip]) => (
                   <button key={id} role="radio" aria-checked={heatBasis === id} data-heat-basis={id} title={tip} onClick={() => setHeatBasis(id)} style={{
                     flex: 1, border: "none", padding: "3px 7px", fontSize: 10, cursor: "pointer", whiteSpace: "nowrap",
                     background: heatBasis === id ? "var(--accent)" : "transparent", color: heatBasis === id ? "var(--on-accent)" : "var(--text-dim)",
@@ -962,7 +962,7 @@ export default function App() {
               padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
               boxShadow: "0 2px 10px var(--shadow)",
             }}>
-              Stats{filteredCollisions.length > 0 ? ` · ${filteredCollisions.length.toLocaleString()}` : ""} ‹
+              Statistics{filteredCollisions.length > 0 ? ` · ${filteredCollisions.length.toLocaleString()}` : ""} ‹
             </button>
           )}
         </div>

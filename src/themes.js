@@ -2,8 +2,8 @@
 // scheme (:root[data-scheme="<id>"]); this file lists which schemes exist, whether each is dark or light (the map
 // tiles and the report preview follow that), and the three swatch colours the picker shows.
 export const THEMES = [
-  { id: "graphite", name: "Graphite and teal",    mode: "dark",  swatch: ["#121417", "#1a1d21", "#2dd4bf"] },
-  { id: "sand",     name: "Sand and teal",        mode: "light", swatch: ["#f4efe5", "#fcfaf5", "#0f766e"] },
+  { id: "graphite", name: "Graphite and Teal",    mode: "dark",  swatch: ["#121417", "#1a1d21", "#2dd4bf"] },
+  { id: "sand",     name: "Sand and Teal",        mode: "light", swatch: ["#f4efe5", "#fcfaf5", "#0f766e"] },
 ];
 export const DEFAULT_THEME = "graphite";
 export const THEME_STORAGE_KEY = "ottawa-collisions-theme";

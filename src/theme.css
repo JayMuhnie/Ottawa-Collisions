@@ -1,5 +1,5 @@
-/* Colour theme. Components use these variables. There are two schemes: Graphite and teal (dark, the default) and
-   Sand and teal (light). data-scheme on <html> picks one, and data-theme is its dark or light mode. */
+/* Colour theme. Components use these variables. There are two schemes: Graphite and Teal (dark, the default) and
+   Sand and Teal (light). data-scheme on <html> picks one, and data-theme is its dark or light mode. */
 /* ── Colour schemes (chosen with the theme picker) ── */
 :root, :root[data-scheme="graphite"] {
   --bg: #121417;  --bg-panel: #1a1d21;  --bg-bar: #16191d;
