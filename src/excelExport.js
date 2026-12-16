@@ -145,10 +145,16 @@ function lookupFormula(lk, fm) {
   if (lk.field === "weather") {
     input = fm.env && fm.env1 ? `IF(${here(fm.env)}="",${here(fm.env1)},${here(fm.env)})` : fm.env ? here(fm.env) : fm.env1 ? here(fm.env1) : null;
   } else input = fm[lk.field] ? here(fm[lk.field]) : null;
-  const blank = `VLOOKUP(${lit(BLANK)},${lk.table},2,FALSE)`;
+  // Column references (LkType[Result]), not the bare table name: Excel shows #NAME? for a bare table name
+  // written into a file, although LibreOffice accepts it.
+  const find = (v) => `INDEX(${lk.table}[Result],MATCH(${v},${lk.table}[Value in data],0))`;
+  const blank = find(lit(BLANK));
   if (!input) return blank;
-  return `IF(${input}="",${blank},IFERROR(VLOOKUP(${input},${lk.table},2,FALSE),${lit(NOT_IN_LOOKUPS)}))`;
+  return `IF(${input}="",${blank},IFERROR(${find(input)},${lit(NOT_IN_LOOKUPS)}))`;
 }
+
+// The collision's map point as the service returned it (the geometry, separate from any Lat/Long fields)
+export const GEOMETRY_COLUMNS = ["Point Longitude", "Point Latitude"];
 
 export const CALC_COLUMNS = [
   "Classification Group", "Injury Level", "Severity", "Injury", "Serious", "Collision Type",
@@ -218,7 +224,7 @@ function addLookupSheet(ws, features, fm) {
   const line = (text, font) => { const c = ws.getCell(r, 1); c.value = text; c.font = font; c.alignment = { wrapText: false }; r++; };
   line("Lookups: how each raw value is read", { bold: true, size: 14 });
   line("Every value of these fields that appears in the Collisions sheet, and what the app makes of it. The calculated", { color: { argb: GREY_TEXT } });
-  line("columns on the Collisions sheet look values up here, and every summary table counts those columns. Change a", { color: { argb: GREY_TEXT } });
+  line("columns on the Collisions sheet look values up here (INDEX/MATCH on these tables), and every summary table counts those columns. Change a", { color: { argb: GREY_TEXT } });
   line(`Result and the whole workbook follows. "${BLANK}" is used for an empty cell; a value missing from a table shows as "${NOT_IN_LOOKUPS}".`, { color: { argb: GREY_TEXT } });
   line("To move a value to another group, use a result the tables already use (e.g. change freezing rain to Rain). A new label", { color: { argb: GREY_TEXT } });
   line("has no row or column of its own in the summary tables, so those collisions would drop out of them (the totals would show it).", { color: { argb: GREY_TEXT } });
@@ -247,13 +253,16 @@ function addDataSheet(ws, features, cols, fm, outOfAreaKeys, locations) {
   locations.forEach(loc => loc.features.forEach(f => { if (!ownLocationKey(f.properties || {})) nearby.set(featureKey(f), loc.key); }));
 
   const calc = calcColumns(fm);
-  const fixed = ["Outside Selection", "Nearby Location"];
+  const fixed = [...GEOMETRY_COLUMNS, "Outside Selection", "Nearby Location"];
   const header = [...cols, ...fixed, ...CALC_COLUMNS];
   const rows = features.map(f => {
     const p = f.properties || {};
     const near = nearby.get(featureKey(f)) ?? null;
+    const c = f.geometry?.coordinates;
     return [
       ...cols.map(k => cellValue(k, p[k])),
+      Array.isArray(c) && Number.isFinite(c[0]) ? c[0] : null,
+      Array.isArray(c) && Number.isFinite(c[1]) ? c[1] : null,
       outOfAreaKeys.has(featureKey(f)) ? "Yes" : null,
       near,
       ...CALC_COLUMNS.map(name => fx(calc[name].formula, calc[name].app(p, near))),

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import ExcelJS from "exceljs";
 import { makeDataset, makeFeature } from "./helpers/dataset.js";
-import { buildWorkbook, dataColumns, cellValue, describeBoundary } from "../src/excelExport.js";
+import { buildWorkbook, dataColumns, cellValue, describeBoundary, GEOMETRY_COLUMNS, CALC_COLUMNS } from "../src/excelExport.js";
 import { getAllLocations, featureKey } from "../src/utils.js";
 
 const data = makeDataset(21, 60).features.slice(0, 1500);
@@ -35,16 +35,37 @@ describe("Collisions sheet", () => {
       else { expect(got).toBe(want); expect(typeof got).toBe("string"); if (String(want).startsWith("0")) zeros++; }
     });
     expect(zeros).toBeGreaterThan(100);
-    // full-cell comparison on a sample
-    for (let i = 0; i < data.length; i += 37) cols.forEach((k, c) => {
+    // every cell of every raw column, every row
+    for (let i = 0; i < data.length; i++) cols.forEach((k, c) => {
       const want = cellValue(k, data[i].properties[k]);
       const got = ws.getCell(i + 2, c + 1).value;
       expect(got ?? null).toEqual(want ?? null);
     });
   });
-  it("flags exactly the out-of-area records in the last column", () => {
+  it("has a column for every field of every record, then the map point, then the app's columns", () => {
     const ws = wb.getWorksheet("Collisions");
-    const col = dataColumns(data).length + 1;
+    const header = ws.getRow(1).values.slice(1);
+    const fields = new Set(data.flatMap(f => Object.keys(f.properties)));
+    fields.forEach(k => expect(header).toContain(k));
+    expect(header).toEqual([...dataColumns(data), ...GEOMETRY_COLUMNS, "Outside Selection", "Nearby Location", ...CALC_COLUMNS]);
+    const lng = header.indexOf("Point Longitude") + 1, lat = header.indexOf("Point Latitude") + 1;
+    data.forEach((f, i) => {
+      expect(ws.getCell(i + 2, lng).value).toBe(f.geometry.coordinates[0]);
+      expect(ws.getCell(i + 2, lat).value).toBe(f.geometry.coordinates[1]);
+    });
+  });
+  it("a field present in only some records still gets its column (blank elsewhere)", async () => {
+    const two = [makeFeature(1, 45.4, -75.7, {}), makeFeature(2, 45.4, -75.7, { Rare_Field: "x" })];
+    const w = await buildWorkbook({ features: two });
+    const ws = w.getWorksheet("Collisions");
+    const c = ws.getRow(1).values.indexOf("Rare_Field");
+    expect(c).toBeGreaterThan(0);
+    expect(ws.getCell(2, c).value ?? null).toBeNull();
+    expect(ws.getCell(3, c).value).toBe("x");
+  });
+  it("flags exactly the out-of-area records", () => {
+    const ws = wb.getWorksheet("Collisions");
+    const col = dataColumns(data).length + GEOMETRY_COLUMNS.length + 1;
     expect(ws.getCell(1, col).value).toBe("Outside Selection");
     data.forEach((f, i) => expect(ws.getCell(i + 2, col).value === "Yes").toBe(outKeys.has(featureKey(f))));
   });

@@ -110,3 +110,12 @@ describe("grid colours", () => {
     expect(pct(null)).toBe("–");
   });
 });
+
+describe("no double counting between the location-type blocks", () => {
+  it("Intersections + Mid-block + collisions with no location = All, with no overlap", () => {
+    const fs = [f({}), f({ Location: "A btwn B & C", Geo_ID: "__1" }), f({ Location: null, Geo_ID: null }), f({ Location: "X @ Y", Geo_ID: null })];
+    const i = byLocationType(fs, "intersection"), m = byLocationType(fs, "midblock");
+    expect(i.filter(x => m.includes(x))).toEqual([]);
+    expect(i.length + m.length + fs.filter(x => locationTypeOf(x.properties) === null).length).toBe(fs.length);
+  });
+});

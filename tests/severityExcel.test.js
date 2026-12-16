@@ -146,3 +146,22 @@ describe("the Excel export holds exactly the selection the app is showing", () =
     expect(table).toBeTruthy();
   });
 });
+
+describe("formulas Excel accepts", () => {
+  it("never names a table on its own (Excel gives #NAME?), only its columns", async () => {
+    const { zip } = await build();
+    const names = [];
+    for (const n of Object.keys(zip.files).filter(n => /^xl\/tables\/table\d+\.xml$/.test(n))) {
+      names.push((await zip.file(n).async("string")).match(/ name="([^"]+)"/)[1]);
+    }
+    expect(names).toEqual(expect.arrayContaining(["Collisions", "LkInjury", "LkType", "LkLight", "LkWeather", "LkClassification"]));
+    for (const n of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+      const xml = await zip.file(n).async("string");
+      const formulas = [...xml.matchAll(/<f[^>]*>([^<]*)<\/f>/g)].map(m => m[1]);
+      for (const f of formulas) for (const t of names) {
+        const bare = new RegExp(`(^|[^A-Za-z0-9_\\[])${t}(?![A-Za-z0-9_\\[])`);
+        expect(bare.test(f), `${n}: ${f.slice(0, 120)}`).toBe(false);
+      }
+    }
+  });
+});
