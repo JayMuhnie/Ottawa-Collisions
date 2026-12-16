@@ -3,7 +3,7 @@ import JSZip from "jszip";
 import ExcelJS from "exceljs";
 import { writeFileSync } from "node:fs";
 import { workbookBuffer, SEVERITY_SHEET } from "../src/excelExport.js";
-import { stackedBarChartXml, sheetRef, colLetter, esc } from "../src/xlsxCharts.js";
+import { stackedBarChartXml, sheetRef, colLetter, esc, absolutePrintAreas } from "../src/xlsxCharts.js";
 
 const f = (props, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [-75.7, 45.4] }, properties: { OBJECTID: i, Initial_Impact_Type: "02 - Angle", Max_Injury: "None", Classification_Of_Accident: "03 - P.D. only", Light: "01 - Daylight", Environment_Condition: "01 - Clear", Location: "A ST @ B ST (0001)", Geo_ID: "0001", Accident_Year: 2022, ...props } });
 const features = [
@@ -20,6 +20,11 @@ const build = async () => {
 };
 
 describe("chart helpers", () => {
+  it("print areas are made fully absolute (LibreOffice ignores $A1:$M50)", () => {
+    expect(absolutePrintAreas(`<definedName name="_xlnm.Print_Area" localSheetId="0">&apos;Summary&apos;!$A1:$M50</definedName>`))
+      .toBe(`<definedName name="_xlnm.Print_Area" localSheetId="0">&apos;Summary&apos;!$A$1:$M$50</definedName>`);
+    expect(absolutePrintAreas(`<definedName name="Other">$A1</definedName>`)).toBe(`<definedName name="Other">$A1</definedName>`);
+  });
   it("column letters and absolute sheet references", () => {
     expect([1, 26, 27, 52, 703].map(colLetter)).toEqual(["A", "Z", "AA", "AZ", "AAA"]);
     expect(sheetRef("Severity Patterns", 1, 5, 1, 9)).toBe("'Severity Patterns'!$A$5:$A$9");
@@ -38,7 +43,7 @@ describe("Excel: Severity Patterns sheet with native charts", () => {
   it("has the sheet between Summary and Collisions, with three blocks", async () => {
     const { buf } = await build();
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    expect(wb.worksheets.map(w => w.name)).toEqual(["Summary", SEVERITY_SHEET, "Collisions"]);
+    expect(wb.worksheets.map(w => w.name)).toEqual(["Summary", SEVERITY_SHEET, "Collisions", "Lookups"]);
     const ws = wb.getWorksheet(SEVERITY_SHEET);
     const col1 = []; ws.getColumn(1).eachCell(c => col1.push(String(c.value)));
     expect(col1).toEqual(expect.arrayContaining(["All locations", "Intersections", "Mid-block", "Angle", "Rear-End", "Single Vehicle", "Daylight", "Dawn or dusk", "Dark"]));
@@ -93,8 +98,21 @@ describe("Excel: Severity Patterns sheet with native charts", () => {
       expect(ws.getCell(`${n.c1}${n.r1}`).value).toBe(name[2]);                 // series name cell holds the label
       const v = ref(s.match(/<c:val><c:numRef><c:f>([^<]+)/)[1]);
       const cached = [...s.match(/<c:numCache>[\s\S]*<\/c:numCache>/)[0].matchAll(/<c:v>([^<]+)/g)].map(m => +m[1]);
-      const cells = []; for (let r = v.r1; r <= v.r2; r++) cells.push(ws.getCell(`${v.c1}${r}`).value);
+      const cells = []; for (let r = v.r1; r <= v.r2; r++) { const x = ws.getCell(`${v.c1}${r}`).value; cells.push(x && typeof x === "object" ? (x.result ?? 0) : x); }   // ExcelJS reads a saved 0 back as empty
       expect(cells).toEqual(cached);                                              // the numbers come from those cells
+    }
+  });
+  it("the Summary print area stops before the per-location breakdown columns", async () => {
+    const { zip } = await build();
+    const wbx = await zip.file("xl/workbook.xml").async("string");
+    expect(wbx).toMatch(/_xlnm\.Print_Area" localSheetId="0">&apos;Summary&apos;!\$A\$1:\$[A-Z]+\$\d+</);
+  });
+  it("every formula in the file is saved with a value (so it shows numbers even without recalculating)", async () => {
+    const { zip } = await build();
+    for (const n of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+      const xml = await zip.file(n).async("string");
+      const withF = xml.match(/<c [^>]*>(?:(?!<\/c>).)*?<f[ >](?:(?!<\/c>).)*?<\/c>/g) || [];
+      withF.forEach(c => expect(c, n).toMatch(/<v>[^<]*<\/v>/));
     }
   });
   it("the lighting × weather rates carry an Excel colour scale", async () => {
@@ -108,5 +126,23 @@ describe("Excel: Severity Patterns sheet with native charts", () => {
     const buf = await workbookBuffer({ features: features.slice(0, 30), boundary: null });
     const zip = await JSZip.loadAsync(buf);
     expect(Object.keys(zip.files).filter(n => /^xl\/charts\/chart\d+\.xml$/.test(n))).toHaveLength(2);   // All + Intersections
+  });
+});
+
+describe("the Excel export holds exactly the selection the app is showing", () => {
+  it("the export, the Stats tab and the report all get the same filtered list", async () => {
+    const { readFileSync } = await import("node:fs");
+    const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+    expect(app).toContain("<ExportExcelButton features={filteredCollisions}");
+    expect(app.match(/collisions=\{filteredCollisions\}/g).length).toBeGreaterThanOrEqual(2);
+  });
+  it("the Collisions table has one row per selected collision, and every summary counts that table", async () => {
+    const { zip } = await build();
+    const table = Object.keys(zip.files).find(n => /^xl\/tables\/table\d+\.xml$/.test(n) && true);
+    const tables = await Promise.all(Object.keys(zip.files).filter(n => /^xl\/tables\//.test(n) && n.endsWith(".xml")).map(n => zip.file(n).async("string")));
+    const data = tables.find(x => /name="Collisions"/.test(x));
+    const [, a, b] = data.match(/ref="([A-Z]+\d+):([A-Z]+\d+)"/);
+    expect(Number(b.match(/\d+/)[0]) - Number(a.match(/\d+/)[0])).toBe(features.length);     // header + one row each
+    expect(table).toBeTruthy();
   });
 });

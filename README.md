@@ -80,7 +80,19 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 
 
 ## Excel export
-"Export Excel" saves a workbook with two sheets: **Summary** (the same three tables as the print report) and **Collisions** (every row, with an "Outside Selection" column). Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
+
+"Export Excel" saves exactly the collisions the app is showing (the same filtered selection as the map, Stats tab and report), in four sheets:
+
+- **Summary**: the same three tables as the print report.
+- **Severity Patterns**: see below.
+- **Collisions**: every selected collision, one row each, as an Excel Table named `Collisions`, with "Outside Selection" and "Nearby Location" (the location the app matched an unnamed collision to, within 30 m), then **calculated columns** (darker headers): Classification Group, Injury Level, Severity, Injury, Serious, Collision Type, Location Type, Location Key, Pedestrian, Cyclist, Lighting Group, Weather Group. These are formulas.
+- **Lookups**: the rules the calculated columns use, one small table per raw field (every value that appears in the data and what the app makes of it), plus the severity and location rules in words. Change a Result there and every column, table and chart follows.
+
+**Every number in Summary and Severity Patterns is a formula** on the Collisions table (`COUNTIFS(Collisions[Severity],"Fatal",...)`), so any cell can be traced to the rows it counts. Summary also has, to the right of the printed area, each location's key and its count by collision type, which the "Most Frequent Type" formula reads. Formulas are saved with the app's results, so the file shows numbers even where nothing recalculates, and Excel recalculates everything on opening. Newer functions (TEXTJOIN) are saved in the form Excel expects; Most Frequent Type needs Excel 2019 or Microsoft 365.
+
+**Accuracy check:** `tests/excelRecalc.test.js` has LibreOffice recalculate every formula from scratch and checks each one equals the app's own number, on realistic, large and deliberately awkward data. It runs where LibreOffice and Python (`uno`, `openpyxl`) are installed and is skipped elsewhere; the scripts are in `tools/`.
+
+Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
 
 ## Severity patterns (Stats tab and Excel)
 
@@ -91,7 +103,7 @@ The Stats tab ends with **Severity Patterns**, switchable between **All**, **Int
 
 "Serious" = fatal or major injury; injuries recorded without a level are not counted as serious. The logic is in `src/severityCharts.js`.
 
-The Excel export has a **Severity Patterns** sheet with the same three blocks. Each has the type table with a **native Excel 100% stacked bar chart** beside it, which reads the table's cells (edit a number, colour or title in Excel as usual), and the lighting × weather rates with an Excel **colour scale** (conditional formatting) next to a table of the collision counts. ExcelJS cannot write charts, so `src/xlsxCharts.js` adds the chart parts to the finished file. Checked by tests, in LibreOffice and with openpyxl; not yet opened in Microsoft Excel itself.
+The Excel export has a **Severity Patterns** sheet with the same three blocks. Each has the type table with a **native Excel 100% stacked bar chart** beside it, which reads the table's cells (edit a number, colour or title in Excel as usual), and the lighting × weather rates with an Excel **colour scale** (conditional formatting) next to a table of the collision counts. ExcelJS cannot write charts, so `src/xlsxCharts.js` adds the chart parts to the finished file. Every number in this sheet is a formula too, including the "minimum collisions for a rate" (cell B5, default 10). Checked by tests, in LibreOffice and with openpyxl; not yet opened in Microsoft Excel itself.
 
 ## Shareable link and last session
 The address bar always holds the current selection, filters and excluded locations (for example `?m=radius&c=45.4215,-75.6972&r=250`), plus **where the map is** (`&v=lat,lng,zoom`) and **how collisions are drawn** (`&d=heat` or `&d=circles`, with `&b=severity` for the severity heat map; the usual dots and icons add nothing). A link opens at the same view instead of re-framing the area. "Copy Link" copies it. The same state is remembered in the browser and offered as "Restore" on the next visit. The **colour theme is not part of a link**: it is a personal setting kept in the browser, so a shared link opens in the reader's own theme. Links made before the view and map style existed still open and frame the area as before. `functions/_middleware.js` keeps the link intact through the login page.

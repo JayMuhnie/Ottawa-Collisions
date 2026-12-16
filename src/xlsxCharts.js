@@ -140,3 +140,18 @@ export async function addChartsToXlsx(buffer, charts, JSZip) {
   zip.file("[Content_Types].xml", types);
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
+
+// ExcelJS writes print areas as 'Sheet'!$A1:$M50 (rows not fixed); some programs (LibreOffice) then ignore them.
+// Make every print area fully absolute: 'Sheet'!$A$1:$M$50.
+export function absolutePrintAreas(workbookXml) {
+  return workbookXml.replace(/(<definedName name="_xlnm\.Print_Area"[^>]*>)([^<]*)(<\/definedName>)/g,
+    (_, a, ref, b) => a + ref.replace(/\$([A-Z]+)\$?(\d+)/g, "$$$1$$$2") + b);
+}
+export async function fixPrintAreas(buffer, JSZip) {
+  const zip = await JSZip.loadAsync(buffer);
+  const xml = await zip.file("xl/workbook.xml").async("string");
+  const fixed = absolutePrintAreas(xml);
+  if (fixed === xml) return buffer;
+  zip.file("xl/workbook.xml", fixed);
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+}

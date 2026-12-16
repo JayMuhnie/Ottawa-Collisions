@@ -63,7 +63,9 @@ describe("Collisions sheet", () => {
 describe("Summary sheet", () => {
   const cells = () => {
     const ws = wb.getWorksheet("Summary"); const out = [];
-    ws.eachRow({ includeEmpty: false }, (row, n) => out.push({ n, v: row.values.slice(1) }));
+    // formula cells hold { formula, result }: read the saved result (the recalculation test checks the formulas)
+    const val = (v) => (v && typeof v === "object" && "formula" in v ? v.result : v);
+    ws.eachRow({ includeEmpty: false }, (row, n) => out.push({ n, v: row.values.slice(1).map(val) }));
     return out;
   };
   const find = (rows, text) => rows.find(r => r.v[0] === text);
