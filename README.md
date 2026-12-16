@@ -82,6 +82,17 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 ## Excel export
 "Export Excel" saves a workbook with two sheets: **Summary** (the same three tables as the print report) and **Collisions** (every row, with an "Outside Selection" column). Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
 
+## Severity patterns (Stats tab and Excel)
+
+The Stats tab ends with **Severity Patterns**, switchable between **All**, **Intersections** and **Mid-block** (the City's naming: "A @ B" is an intersection, "A btwn B & C" or a Geo_ID starting "__" is mid-block; collisions with no location count under All only):
+
+- **Severity by collision type**: one 100% bar per type, in the map's severity colours, with *n* and the share that were serious.
+- **Serious-injury rate by lighting and weather**: Daylight, Dawn or dusk and Dark (the City's `Light` codes; it has no "artificial" codes, so dark is one row) against Clear, Rain, Snow or ice (snow, freezing rain, drifting snow) and Other (wind, fog, other). Shaded on the heatmap's yellow-to-red ramp from 0% to the highest rate shown. Cells with fewer than 10 collisions show "–". Collisions with unknown or "other" lighting, or unknown weather, are left out and counted in a note.
+
+"Serious" = fatal or major injury; injuries recorded without a level are not counted as serious. The logic is in `src/severityCharts.js`.
+
+The Excel export has a **Severity Patterns** sheet with the same three blocks. Each has the type table with a **native Excel 100% stacked bar chart** beside it, which reads the table's cells (edit a number, colour or title in Excel as usual), and the lighting × weather rates with an Excel **colour scale** (conditional formatting) next to a table of the collision counts. ExcelJS cannot write charts, so `src/xlsxCharts.js` adds the chart parts to the finished file. Checked by tests, in LibreOffice and with openpyxl; not yet opened in Microsoft Excel itself.
+
 ## Shareable link and last session
 The address bar always holds the current selection, filters and excluded locations (for example `?m=radius&c=45.4215,-75.6972&r=250`), plus **where the map is** (`&v=lat,lng,zoom`) and **how collisions are drawn** (`&d=heat` or `&d=circles`, with `&b=severity` for the severity heat map; the usual dots and icons add nothing). A link opens at the same view instead of re-framing the area. "Copy Link" copies it. The same state is remembered in the browser and offered as "Restore" on the next visit. The **colour theme is not part of a link**: it is a personal setting kept in the browser, so a shared link opens in the reader's own theme. Links made before the view and map style existed still open and frame the area as before. `functions/_middleware.js` keeps the link intact through the login page.
 

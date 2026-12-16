@@ -7,6 +7,7 @@ import {
 import { collisionSeverity, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
 import RepeatLocations from "./RepeatLocations";
 import ScreeningPanel from "./ScreeningPanel";
+import SeverityPatterns from "./SeverityPatterns";
 
 const S = {
   card: {
@@ -229,6 +230,8 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
                 </ResponsiveContainer>
               </div>
             )}
+
+            {collisions.length > 0 && <SeverityPatterns collisions={collisions} />}
 
             <div style={{ fontSize: 10, color: "var(--text-dim)", textAlign: "center", paddingBottom: 16, lineHeight: 1.7 }}>
               Source: City of Ottawa Open Data · Traffic Collisions 2017–present
