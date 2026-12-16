@@ -130,30 +130,33 @@ export default function ScreeningPanel({ wide = false, features, dataYears, filt
 
   return (
     <div>
-      {/* Title block: what this tab is, the guideline, the result, and the years it covers */}
-      <div data-testid="screening-summary" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 10, padding: "14px 16px", marginBottom: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="m9 14 2 2 4-4" />
-          </svg>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--text-strong)", fontFamily: FONT }}>{SCREENING_TITLE}</h3>
+      {/* Title block: what this tab is, the guideline, the result, and the years it covers (kept compact) */}
+      <div data-testid="screening-summary" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+          <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: "var(--text-strong)", fontFamily: FONT, display: "flex", alignItems: "center", gap: 6 }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="m9 14 2 2 4-4" />
+            </svg>
+            {SCREENING_TITLE}
+          </h3>
+          <span data-testid="screening-standard" style={{ fontSize: 11, color: "var(--text-dim)" }}>{TIA_STANDARD}</span>
         </div>
-        <div data-testid="screening-standard" style={{ fontSize: 12, color: "var(--text-dim)", margin: "2px 0 12px 26px" }}>
-          {TIA_STANDARD}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "8px 0 6px" }}>
+          <div data-testid="screening-headline" style={{ display: "flex", alignItems: "baseline", gap: 6, fontFamily: FONT, flexShrink: 0 }}>
+            <span style={{ fontSize: 20, fontWeight: 700, color: "var(--text-strong)", lineHeight: 1 }}>{totals.flagged}</span>{" "}
+            <span style={{ fontSize: 12, color: "var(--text-dim)" }}>of {totals.locations} location{totals.locations === 1 ? "" : "s"} flagged</span>
+          </div>
+          <div role="img" aria-label={`${totals.flagged} of ${totals.locations} locations flagged`}
+            style={{ flex: 1, minWidth: 40, height: 5, borderRadius: 3, background: "var(--surface-2)", overflow: "hidden" }}>
+            <div data-testid="screening-bar" style={{ width: `${totals.locations ? (totals.flagged / totals.locations) * 100 : 0}%`, height: "100%", background: "var(--accent)" }} />
+          </div>
         </div>
-        <div data-testid="screening-headline" style={{ display: "flex", alignItems: "baseline", gap: 8, fontFamily: FONT }}>
-          <span style={{ fontSize: 28, fontWeight: 700, color: "var(--text-strong)", lineHeight: 1 }}>{totals.flagged}</span>{" "}
-          <span style={{ fontSize: 14, color: "var(--text-dim)" }}>of {totals.locations} location{totals.locations === 1 ? "" : "s"} flagged</span>
-        </div>
-        <div role="img" aria-label={`${totals.flagged} of ${totals.locations} locations flagged`}
-          style={{ height: 6, borderRadius: 3, background: "var(--surface-2)", margin: "10px 0", overflow: "hidden" }}>
-          <div data-testid="screening-bar" style={{ width: `${totals.locations ? (totals.flagged / totals.locations) * 100 : 0}%`, height: "100%", background: "var(--accent)" }} />
-        </div>
-        <div data-testid="screening-years" style={{ fontSize: 12, color: "var(--text-dim)", lineHeight: 1.5 }}>
+        <div data-testid="screening-years" style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
           Last {win.years.length} years of data: {yearRuns(win.years)}
           {win.skipped.length > 0 && (
-            <span data-testid="screening-gap" style={{ display: "block", color: "var(--orange)" }}>
-              {yearList(win.skipped)} not published by the City
+            // wide panel: on the same line after a dot; normal panel: on its own line
+            <span data-testid="screening-gap" style={{ display: wide ? "inline" : "block", color: "var(--orange)" }}>
+              {wide ? " · " : ""}{yearList(win.skipped)} not published by the City
             </span>
           )}
           {win.short && (

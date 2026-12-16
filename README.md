@@ -143,7 +143,7 @@ The report has an **Include map** checkbox in its toolbar (remembered between vi
 
 ## TIA Screening tab
 
-The tab opens with a title block: **TIA Collision Screening**, the guideline it checks against (City of Ottawa TIA Guidelines (2026)), the number of locations flagged out of all locations with a bar showing the share, and the years of data used (with a note when the City hasn't published a year).
+The tab opens with a compact title block: **TIA Collision Screening** and the guideline it checks against (City of Ottawa TIA Guidelines (2026)), the number of locations flagged out of all locations with a bar showing the share, and the years of data used (with a note when the City has not published a year).
 
 The side panel opens on **TIA Screening**, which screens locations against the collision criteria in the City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026). The tab says so at the top, in an accent-coloured "City of Ottawa TIA Guidelines (2026)" line above the result. The tab checks every location (intersection or mid-block segment, as the City classifies it) against four criteria within the most recent years of data, and lists the locations that meet any of them, most criteria first. Click a location to see its counts and to zoom the map to it.
 
