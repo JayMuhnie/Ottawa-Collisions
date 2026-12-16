@@ -48,7 +48,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
 
   if (loading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", flexDirection: "column", gap: 12, color: "var(--text-dim)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: 1, flexDirection: "column", gap: 12, color: "var(--text-dim)" }}>
         <div style={{ width:28, height:28, border:"3px solid var(--border-strong)", borderTop:"3px solid var(--text-dim)", borderRadius:"50%", animation:"spin 1s linear infinite" }} />
         <div style={{ fontSize: 12 }}>Loading collision data…</div>
         <style>{`@keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }`}</style>
@@ -58,7 +58,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
 
   if (!(allCollisions || collisions).length) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: 24 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: 1, padding: 24 }}>
         <div style={{ textAlign: "center", color: "var(--text-dim)" }}>
           <svg width="36" height="44" viewBox="0 0 36 44" fill="var(--text-dim)" style={{ marginBottom: 14 }}><path d="M18 0C11 0 5 6 5 13c0 10 13 27 13 27s13-17 13-27C31 6 25 0 18 0zm0 18a5 5 0 110-10 5 5 0 010 10z"/></svg>
           <div style={{ fontSize: 12, lineHeight: 1.7 }}>Click anywhere on the map<br />or search an address to load<br />collision data for that area.</div>
@@ -115,7 +115,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
   const injuryUnknown = severityCounts["Injury (level unknown)"] || 0;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+    // Fill the space left under the report buttons (flex: 1), not the panel's full height: with height 100% the
+    // bottom of every tab sat below the panel's edge and could not be scrolled to.
+    <div data-testid="stats-panel" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       {/* Tabs */}
       <div style={{ display: "flex", borderBottom: `1px solid ${border}`, marginBottom: 12, flexShrink: 0, alignItems: "center" }}>
         {TABS.map(t => (
@@ -142,7 +144,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
         ))}
       </div>
 
-      <div style={{ flex: 1, overflowY: "auto", paddingRight: 2 }}>
+      <div data-testid="stats-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 2, paddingBottom: 12 }}>
         {tab === "patterns" ? (
           <ScreeningPanel
             features={screeningFeatures || allCollisions || collisions}

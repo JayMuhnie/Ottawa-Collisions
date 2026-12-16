@@ -189,7 +189,7 @@ export default function RepeatLocations({ allLocations, onHighlight, highlighted
       </div>
 
       {/* List */}
-      <div style={{ overflowY: "auto", flex: 1 }}>
+      <div style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
         {displayed.length === 0 ? (
           <div style={{ padding: "24px 0", color: "var(--text-dim)", fontSize: 12, textAlign: "center" }}>
             {repeatOnly ? "No repeat collision locations found." : "No locations found."}

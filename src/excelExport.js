@@ -404,16 +404,17 @@ function addSummarySheet(ws, features, boundary, generated, locations) {
         const cell = numCell(r, c, fx(f, v), { pct }); cell.alignment = { horizontal: "center", vertical: "middle" };
       });
       // Most frequent type: the known type(s) with the highest count, ties listed in column order (A to Z),
-      // "Unknown" only if no type is known; with its share of the location's collisions
+      // "Unknown" only if no type is known; with its share of the location's collisions. Built with IF and & only
+      // (no TEXTJOIN, no array formula) so it works in every Excel version.
       const kRange = known.length ? `${A(TYPE_COL0, r, true)}:${A(TYPE_COL0 + known.length - 1, r, true)}` : null;
-      const kHead = known.length ? `${A(TYPE_COL0, h, true, true)}:${A(TYPE_COL0 + known.length - 1, h, true, true)}` : null;
       const uRef = unknownCol ? A(unknownCol, r, true) : "0";
       const share = (n) => `" ("&ROUND(${n}/${tot}*100,0)&"%)"`;
+      const ties = known.map((_, i) => `IF(${A(TYPE_COL0 + i, r, true)}=MAX(${kRange}),", "&${A(TYPE_COL0 + i, h, true, true)},"")`).join("&");
       const mf = kRange
-        ? `IF(${tot}=0,"—",IF(MAX(${kRange})>0,_xlfn.TEXTJOIN(", ",TRUE,IF(${kRange}=MAX(${kRange}),${kHead},""))&${share(`MAX(${kRange})`)},"Unknown"&${share(uRef)}))`
+        ? `IF(${tot}=0,"—",IF(MAX(${kRange})>0,MID(${ties},3,999)&${share(`MAX(${kRange})`)},"Unknown"&${share(uRef)}))`
         : `IF(${tot}=0,"—","Unknown"&${share(uRef)})`;
       const fcell = ws.getCell(r, 6);
-      fcell.value = { formula: mf, result: typeText, shareType: "array", ref: A(6, r) };
+      fcell.value = fx(mf, typeText);
       fcell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
       ws.mergeCells(r, 6, r, 9);
       for (let c = 6; c <= 9; c++) ws.getCell(r, c).border = border;

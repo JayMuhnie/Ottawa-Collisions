@@ -204,3 +204,15 @@ describe("selection modes: corridor first and default, with plain-language label
     expect(app).toContain("{drawing ? `✎ ${m.label}` : m.label}");             // the label stays visible while drawing
   });
 });
+
+describe("side panel scrolling reaches the end of every tab", () => {
+  it("the tabs fill the space under the report buttons, not the panel's full height", async () => {
+    const { readFileSync } = await import("node:fs");
+    const stats = readFileSync(new URL("../src/StatsPanel.jsx", import.meta.url), "utf8");
+    expect(stats).toMatch(/data-testid="stats-panel" style=\{\{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 \}\}/);
+    expect(stats).toMatch(/data-testid="stats-scroll" style=\{\{ flex: 1, minHeight: 0, overflowY: "auto"/);
+    expect(stats).not.toMatch(/flexDirection: "column", height: "100%"/);
+    const loc = readFileSync(new URL("../src/RepeatLocations.jsx", import.meta.url), "utf8");
+    expect(loc).toContain('overflowY: "auto", flex: 1, minHeight: 0');
+  });
+});

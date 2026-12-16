@@ -148,6 +148,17 @@ describe("the Excel export holds exactly the selection the app is showing", () =
 });
 
 describe("formulas Excel accepts", () => {
+  it("uses only functions every Excel since 2007 has: no newer functions, no array formulas", async () => {
+    const { zip } = await build();
+    for (const n of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+      const xml = await zip.file(n).async("string");
+      expect(xml, n).not.toMatch(/_xlfn\.|_xlws\./);
+      expect(xml, n).not.toMatch(/<f [^>]*t="array"/);
+      const used = new Set([...xml.matchAll(/<f[^>]*>([^<]*)<\/f>/g)].flatMap(m => [...m[1].matchAll(/([A-Z][A-Z0-9.]*)\(/g)].map(x => x[1])));
+      const allowed = new Set(["IF", "IFERROR", "INDEX", "MATCH", "COUNTIFS", "ROWS", "SUM", "MAX", "MID", "ROUND", "OR", "AND", "ISNUMBER", "SEARCH", "LEFT", "VALUE"]);
+      [...used].forEach(fn => expect(allowed.has(fn), `${n}: ${fn}`).toBe(true));
+    }
+  });
   it("never names a table on its own (Excel gives #NAME?), only its columns", async () => {
     const { zip } = await build();
     const names = [];
