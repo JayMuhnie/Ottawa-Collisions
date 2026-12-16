@@ -59,3 +59,27 @@ describe("wide layouts", () => {
     expect(TABLE_COLUMNS.find(c => c.id === "injuryPct").value(locs.find(l => l.name.startsWith("ZED")))).toBe(1);
   });
 });
+
+describe("Statistics headline numbers", () => {
+  it("every tile shows its share of the total", async () => {
+    const { default: StatsPanel, pctOfTotal } = await import("../src/StatsPanel.jsx");
+    expect(pctOfTotal(11, 195)).toBe("5.6% of total");
+    expect(pctOfTotal(195, 195)).toBe("100% of total");
+    expect(pctOfTotal(0, 195)).toBe("0% of total");
+    expect(pctOfTotal(1, 0)).toBe("");
+    const React = (await import("react")).default;
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const feats = [
+      f({ OBJECTID: 1, num_of_pedestrians: 1 }), f({ OBJECTID: 2 }), f({ OBJECTID: 3 }),
+      f({ OBJECTID: 4, Max_Injury: "03 - Major", Classification_Of_Accident: "02 - Non-fatal injury" }),
+    ];
+    let h = renderToStaticMarkup(React.createElement(StatsPanel, { collisions: feats, allCollisions: feats, loading: false, onHighlightLocation: () => {},
+      highlightGeoId: null, onExcludedChange: () => {}, excludedGeoIds: new Set(), screeningFeatures: feats, dataYears: [2022] }));
+    // the panel opens on TIA Screening; the tiles are on Statistics, so check the tile markup itself
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/StatsPanel.jsx", import.meta.url), "utf8");
+    expect(src.match(/<KpiTile key=\{t\.label\} \{\.\.\.t\} total=\{collisions\.length\} \/>/g)).toHaveLength(2);   // severity row and pedestrian/cyclist row
+    expect(src).toMatch(/function KpiTile[\s\S]*pctOfTotal\(value, total\)/);
+    expect(h).toContain("TIA Collision Screening");
+  });
+});

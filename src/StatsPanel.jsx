@@ -43,6 +43,21 @@ const TABS = [
   { id: "locations", label: "Locations" },
 ];
 
+// One headline number: label, value, its share of all collisions in the selection, and (pedestrian/cyclist) any fatal
+export const pctOfTotal = (value, total) => (total > 0 ? `${((value / total) * 100).toFixed(1).replace(/\.0$/, "")}% of total` : "");
+function KpiTile({ label, value, total, color, title, fatal: f = 0 }) {
+  return (
+    <div data-testid="kpi" data-kpi={label} title={title} style={{ ...S.card, padding: "10px 4px", marginBottom: 0, textAlign: "center" }}>
+      <div style={{ ...S.sectionTitle, marginBottom: 4 }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 700, color, lineHeight: 1.1, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
+        {value.toLocaleString()}
+      </div>
+      <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 3 }}>{pctOfTotal(value, total)}</div>
+      {f > 0 && <div style={{ fontSize: 10, color: "var(--red)", marginTop: 1 }}>{f} fatal</div>}
+    </div>
+  );
+}
+
 export default function StatsPanel({ wide = false, collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, locationFeatures, dataYears, filtersActive }) {
   const [tab, setTab] = useState("patterns");
 
@@ -154,14 +169,7 @@ export default function StatsPanel({ wide = false, collisions, allCollisions, lo
                 { label: "Fatal", value: fatal, color: "var(--red)" },
                 { label: "Major", value: major, color: "var(--orange)" },
                 { label: "Minor", value: minor, color: "var(--yellow)", title: "Minor and minimal injuries" },
-              ].map(({ label, value, color, title }) => (
-                <div key={label} title={title} style={{ ...S.card, padding: "12px 6px", marginBottom: 0, textAlign: "center" }}>
-                  <div style={{ ...S.sectionTitle, marginBottom: 4 }}>{label}</div>
-                  <div style={{ fontSize: 22, fontWeight: 700, color, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
-                    {value.toLocaleString()}
-                  </div>
-                </div>
-              ))}
+              ].map(t => <KpiTile key={t.label} {...t} total={collisions.length} />)}
             </div>
 
             {injuryUnknown > 0 && (
@@ -177,20 +185,7 @@ export default function StatsPanel({ wide = false, collisions, allCollisions, lo
                 {[
                   { label: "Pedestrian", value: pedCount, fatal: pedFatal, color: "var(--green)" },
                   { label: "Cyclist", value: cycCount, fatal: cycFatal, color: "var(--green)" },
-                ].map(({ label, value, fatal: f, color }) => (
-                  <div key={label} style={{ ...S.card, padding: "10px 12px", marginBottom: 0 }}>
-                    <div style={{ ...S.sectionTitle, marginBottom: 4 }}>{label}</div>
-                    <div style={{ fontSize: 20, fontWeight: 700, color, fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
-                      {value.toLocaleString()}
-                    </div>
-                    {f > 0 && (
-                      <div style={{ fontSize: 10, color: "var(--red)", marginTop: 2 }}>{f} fatal</div>
-                    )}
-                    <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 2 }}>
-                      {collisions.length > 0 ? `${((value / collisions.length) * 100).toFixed(1)}% of total` : ""}
-                    </div>
-                  </div>
-                ))}
+                ].map(t => <KpiTile key={t.label} {...t} total={collisions.length} />)}
               </div>
             )}
 
