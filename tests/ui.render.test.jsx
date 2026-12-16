@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import FilterBar, { Dropdown, nextSelection, pickFromNone } from "../src/FilterBar.jsx";
+import FilterBar, { Dropdown, nextSelection, pickFromNone, dropdownSummary, YEAR_KIND, TYPE_KIND } from "../src/FilterBar.jsx";
 import ShareMenu from "../src/ShareMenu.jsx";
 
 const none = { years: [], types: [], severity: [], involvement: [] };
@@ -23,35 +23,64 @@ describe("filter bar", () => {
   });
   it("active filters are summarised and can be cleared", () => {
     const html = bar({ ...none, years: ["2019", "2020"], severity: ["Fatal"] }).replace(/<!-- -->/g, "");
-    expect(html).toContain("2019, 2020");
+    expect(html).toContain("2019–2020");
     expect(html).toContain("Clear All");
     expect(html).toContain("5 / 9 shown");
-    expect(bar({ ...none, years: ["2019", "2020", "2021"] })).toContain("3 selected");
+    expect(bar({ ...none, years: ["2019", "2020", "2021"] }).replace(/<!-- -->/g, "")).toContain("2019–2021");
   });
 });
 
-describe("year filter and the last 5 years of data", () => {
+describe("year filter: the button shows the years themselves", () => {
   const years = ["2017", "2018", "2019", "2020", "2021", "2022", "2024"];
   const last5 = ["2019", "2020", "2021", "2022", "2024"];
-  const withYears = (selected, defaultYears = last5) => renderToString(
-    <FilterBar allYears={years} allTypes={[]} defaultYears={defaultYears} filters={{ ...none, years: selected }}
-      onFiltersChange={() => {}} showHeatmap={false} onHeatmapToggle={() => {}} filteredCount={5} totalCount={9} />
+  const withYears = (selected, extra = {}) => renderToString(
+    <FilterBar allYears={years} allTypes={[]} defaultYears={last5} dataYears={[2017, 2018, 2019, 2020, 2021, 2022, 2024]} filters={{ ...none, years: selected }}
+      onFiltersChange={() => {}} showHeatmap={false} onHeatmapToggle={() => {}} filteredCount={5} totalCount={9} {...extra} />
   ).replace(/<!-- -->/g, "");
-  it("names the default selection instead of '5 selected'", () => {
-    expect(withYears(last5)).toContain("Last 5 years of data");
-    expect(withYears([...last5].reverse())).toContain("Last 5 years of data");   // order does not matter
+  it("the default 5 years read 2019–2024: 2023 is not in the City's data, so 2022 and 2024 are next to each other", () => {
+    expect(withYears(last5)).toContain("2019–2024");
+    expect(withYears([...last5].reverse())).toContain("2019–2024");     // order does not matter
+    expect(withYears(last5)).not.toContain("Last 5 years of data");
   });
-  it("any other selection is described as before", () => {
-    expect(withYears(["2019", "2020", "2021"])).toContain("3 selected");
-    expect(withYears(["2022"])).toContain("2022");
-    expect(withYears(["2022"])).not.toContain("Last 5 years of data");
-    expect(withYears([])).not.toContain("Last 5 years of data");
-    // five years, but not THE last five: must not be called that
-    expect(withYears(["2017", "2018", "2019", "2020", "2021"])).toContain("5 selected");
-    expect(withYears(["2017", "2018", "2019", "2020", "2021"])).not.toContain("Last 5 years of data");
+  it("no filter reads All Years", () => {
+    expect(withYears([])).toContain(">All Years<");
   });
-  it("without a default (nothing loaded) it never claims the last 5 years", () => {
-    expect(withYears(last5, [])).toContain("5 selected");
+});
+
+describe("dropdownSummary", () => {
+  const Y = ["2017", "2018", "2019", "2020", "2021", "2022", "2024"];
+  const layer = { ...YEAR_KIND, sequence: Y };
+  it.each([
+    [[], "All Years"],
+    [["2022"], "2022"],
+    [["2019", "2020", "2021"], "2019–2021"],
+    [["2019", "2020", "2021", "2022", "2024"], "2019–2024"],
+    [["2022", "2024"], "2022–2024"],
+    [["2017", "2018", "2020", "2021", "2024"], "2017–2018, 2020–2021, 2024"],
+    [["2017", "2019", "2021", "2024"], "4 Years"],                 // more than three pieces: a count
+    [Y, "2017–2024"],
+  ])("years %j → %s", (sel, want) => expect(dropdownSummary(Y, sel, false, layer)).toBe(want));
+  it("a year the selected area has no collisions in still breaks a range, if the City has data for it", () => {
+    const optsHere = ["2019", "2021", "2022"];                       // this area: none in 2020
+    expect(dropdownSummary(optsHere, ["2019", "2021"], false, layer)).toBe("2019, 2021");
+    expect(dropdownSummary(optsHere, ["2019", "2021"], false, YEAR_KIND)).toBe("2019–2021");   // without the City's list, the area's years decide
+  });
+  it("after Deselect All it asks for a choice", () => {
+    expect(dropdownSummary(Y, ["2019"], true, YEAR_KIND)).toBe("Choose Years");
+    expect(dropdownSummary(["Angle"], [], true, TYPE_KIND)).toBe("Choose Types");
+  });
+  it("impact types: All Types, up to two names, then a count", () => {
+    const T = ["Angle", "Head-On", "Rear-End"];
+    expect(dropdownSummary(T, [], false, TYPE_KIND)).toBe("All Types");
+    expect(dropdownSummary(T, ["Angle", "Rear-End"], false, TYPE_KIND)).toBe("Angle, Rear-End");
+    expect(dropdownSummary(T, T, false, TYPE_KIND)).toBe("3 Types");
+  });
+  it("the filter bar gives the year dropdown the City's years and the type dropdown its wording", async () => {
+    const { readFileSync } = await import("node:fs");
+    const bar = readFileSync(new URL("../src/FilterBar.jsx", import.meta.url), "utf8");
+    expect(bar).toContain("kind={{ ...YEAR_KIND, sequence: (dataYears || []).map(String) }}");
+    expect(bar).toMatch(/label="impact types"[^\n]*kind=\{TYPE_KIND\} \/>/);
+    expect(readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")).toMatch(/defaultYears=\{defaultYears\}\s*dataYears=\{dataYears\}/);
   });
 });
 
@@ -75,10 +104,10 @@ describe("filter dropdowns show 'All' as everything ticked", () => {
   });
   it("the year dropdown opens with the default last 5 years ticked", () => {
     const years = ["2018", "2019", "2020", "2021", "2022", "2024"];
-    const h = open(["2019", "2020", "2021", "2022", "2024"], { options: years, quick: { label: "Last 5 years", values: ["2019", "2020", "2021", "2022", "2024"], summary: "Last 5 years of data" } });
+    const h = open(["2019", "2020", "2021", "2022", "2024"], { options: years, quick: { label: "Last 5 Years", values: ["2019", "2020", "2021", "2022", "2024"] }, kind: YEAR_KIND });
     expect(tickedCount(h)).toBe(5);
-    expect(h).toContain("Last 5 years of data");
-    expect(h).toContain("Last 5 years</button>");
+    expect(h).toContain("2019–2024");
+    expect(h).toContain("Last 5 Years</button>");
   });
   it("offers Deselect all while everything is ticked, both links once a filter is set (no separate 'Clear')", () => {
     const all = open([]);
@@ -247,5 +276,14 @@ describe("labels name the thing, in Title Case", () => {
     const all = ["StatsPanel.jsx", "FilterBar.jsx", "App.jsx", "RepeatLocations.jsx", "CorridorPanel.jsx", "ShareMenu.jsx", "ReportPage.jsx"].map(src).join("\n");
     for (const old of [">Involves<", ">DISTANCE<", "🔁", "+ Add corridor", "~ Redraw", "Year-over-Year", "Inj. unk.", ">Heatmap<", '"Heatmap"', ">Log out<", ">Select all<", ">Deselect all<", ">Clear all<", ">Cancel line<", '"By frequency"', '"Copy link"', '"Save settings…"'])
       expect(all, old).not.toContain(old);
+  });
+});
+
+describe("corridor panel has no whole-intersection switch", () => {
+  it("the checkbox and its state are gone", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+    expect(read("CorridorPanel.jsx")).not.toMatch(/checkbox|wholeIntersections|whole intersection/i);
+    expect(read("App.jsx")).not.toMatch(/wholeIntersections|setWholeIntersections|applyWhole/);
   });
 });

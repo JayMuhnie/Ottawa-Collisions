@@ -75,22 +75,21 @@ describe("selectInCorridors vs the oracle (through the fake City service)", () =
   for (let i = 0; i < 25; i++) {
     const nLines = 1 + (i % 3);
     const lines = Array.from({ length: nLines }, () => randomLine(rnd, data[Math.floor(rnd() * data.length)], 2 + Math.floor(rnd() * 4)));
-    cases.push([lines, [20, 40, 50, 80, 150][i % 5], i % 4 !== 3]);
+    cases.push([lines, [20, 40, 50, 80, 150][i % 5]]);
   }
-  it.each(cases)("random corridors %#", async (lines, widthM, whole) => {
-    const r = await selectInCorridors(lines, widthM, { wholeIntersections: whole });
+  it.each(cases)("random corridors %#", async (lines, widthM) => {
+    const r = await selectInCorridors(lines, widthM);
     // drop records the oracle calls borderline (within 0.3 m of the edge) from the comparison
     const half = widthM / 2;
     const borderline = new Set(data.filter(f => {
       const [x, y] = f.geometry.coordinates;
       return lines.some(v => Math.abs(corridorMargin(y, x, v, half)) < 0.3);
     }).map(f => f.properties.OBJECTID));
-    const exp = expectedCorridors(data, lines, widthM, whole);
+    const exp = expectedCorridors(data, lines, widthM, true);
     const got = idSet(r.features);
     expect(setDiff(got, exp.finalIds).filter(id => !borderline.has(id))).toEqual([]);
     expect(setDiff(exp.finalIds, got).filter(id => !borderline.has(id))).toEqual([]);
     expect(r.features.length).toBe(got.size);                      // no duplicates, even where lines overlap
-    if (!whole) expect(r.outOfAreaIds).toEqual([]);
   });
 
   it("two overlapping corridors never double count a record", async () => {
@@ -101,17 +100,16 @@ describe("selectInCorridors vs the oracle (through the fake City service)", () =
     expect(r.features).toHaveLength(1);
   });
 
-  it("with whole intersections on, a record outside the band but sharing a location is pulled in and flagged", async () => {
+  it("a record outside the band but sharing a location is always pulled in and flagged (no switch)", async () => {
     const near = makeFeature(900001, 45.42, -75.70, { Geo_ID: "0000009", Location: "X @ Y (0000009)" });
     const farSame = makeFeature(900002, 45.4215, -75.70, { Geo_ID: "0000009", Location: "X @ Y (0000009)" });   // ~165 m away, same location
     const other = makeFeature(900003, 45.4216, -75.70, { Geo_ID: "0000010", Location: "Z @ Y (0000010)" });
     installFakeArcgis([near, farSame, other]);
     const line = [[45.4195, -75.7], [45.4205, -75.7]];
-    const on = await selectInCorridors([line], 50, { wholeIntersections: true });
+    const on = await selectInCorridors([line], 50);
     expect(idSet(on.features)).toEqual(new Set([900001, 900002]));
     expect(on.outOfAreaIds.map(Number)).toEqual([900002]);
-    const off = await selectInCorridors([line], 50, { wholeIntersections: false });
-    expect(idSet(off.features)).toEqual(new Set([900001]));
+    expect(selectInCorridors.length).toBe(2);                     // corridors, width: no third "whole intersections" option
   });
 
   it("the out-of-area flag always matches the drawn corridor", async () => {
@@ -171,13 +169,13 @@ describe("drawing helpers", () => {
 });
 
 describe("share link and labels", () => {
-  const boundary = { type: "corridor", corridors: [[[45.42, -75.7], [45.43, -75.69]], [[45.41, -75.71], [45.415, -75.72], [45.42, -75.73]]], widthM: 50, wholeIntersections: true };
-  it("round trip, including several lines and the intersections switch", () => {
+  const boundary = { type: "corridor", corridors: [[[45.42, -75.7], [45.43, -75.69]], [[45.41, -75.71], [45.415, -75.72], [45.42, -75.73]]], widthM: 50 };
+  it("round trip, including several lines; an old n=0 (part intersections) is ignored", () => {
     const state = { boundary, filters: emptyFilters(), excluded: ["gid:0002250"] };
     expect(decodeState(encodeState(state))).toEqual(state);
-    const off = { ...state, boundary: { ...boundary, wholeIntersections: false } };
-    expect(encodeState(off)).toContain("n=0");
-    expect(decodeState(encodeState(off)).boundary.wholeIntersections).toBe(false);
+    expect(encodeState(state)).not.toMatch(/[?&]n=/);
+    const old = decodeState(encodeState(state) + "&n=0");
+    expect(old.boundary).toEqual(boundary);
   });
   it.each([
     "?m=corridor", "?m=corridor&w=50", "?m=corridor&w=50&l=45.4,-75.7", "?m=corridor&w=abc&l=45.4,-75.7;45.5,-75.6",

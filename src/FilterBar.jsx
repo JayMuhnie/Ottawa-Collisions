@@ -24,7 +24,6 @@ function Chip({ active, onClick, children, color = "var(--accent)", title }) {
 // only when some collision has no readable Max_Injury.
 export const DEFAULT_SEVERITY_OPTIONS = ["Fatal", "Major Injury", "Minor/Minimal Injury", "Property Damage Only", "Non-Reportable"];
 
-const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 
 // What ticking or unticking one box does. An empty selection means "no filter", which the dropdown SHOWS as
 // every box ticked, so unticking one box narrows the filter to the rest. Ticking the last unticked box goes
@@ -40,10 +39,37 @@ export function nextSelection(options, selected, opt) {
 // applied, so the filter itself stays as it was until the first box is ticked: that box then becomes the whole filter.
 export const pickFromNone = (options, opt) => (options.length === 1 ? [] : [opt]);
 
+// What a dropdown's button says. kind: { all: "All Years", none: "Choose Years", unit: "Years", ranges: true }.
+// Years are shown as ranges of the years the City's data has (kind.sequence; else the options): 2023 is not in it,
+// so 2022 and 2024 are next to each other and 2019, 2020, 2021, 2022, 2024 reads "2019–2024". More than three
+// separate pieces (or, for types, more than two names) becomes a count: "4 Years", "3 Types".
+export function dropdownSummary(options, selected, cleared, kind) {
+  if (cleared) return kind.none;
+  if (!selected.length) return kind.all;
+  if (kind.ranges) {
+    const picked = new Set(selected);
+    const runs = [];
+    // the order that decides what is "next to" what: the City's own list of years when known, else the options
+    const seq = kind.sequence?.length ? [...new Set([...kind.sequence, ...options].map(String))].sort() : options;
+    seq.forEach((o, i) => {
+      if (!picked.has(o)) return;
+      const last = runs[runs.length - 1];
+      if (last && last.endIndex === i - 1) { last.end = o; last.endIndex = i; }
+      else runs.push({ start: o, end: o, endIndex: i });
+    });
+    if (runs.length && runs.length <= 3) return runs.map(r => (r.start === r.end ? r.start : `${r.start}–${r.end}`)).join(", ");
+    return `${selected.length} ${kind.unit}`;
+  }
+  return selected.length <= 2 ? selected.join(", ") : `${selected.length} ${kind.unit}`;
+}
+const KIND_GENERIC = { all: "All", none: "Choose…", unit: "Selected" };
+export const YEAR_KIND = { all: "All Years", none: "Choose Years", unit: "Years", ranges: true };
+export const TYPE_KIND = { all: "All Types", none: "Choose Types", unit: "Types" };
+
 // A dropdown with checkboxes, for the long lists (years, collision types).
 // selected: the values that are filtered to; [] = no filter (shown as everything ticked).
-// `quick` adds a one-click preset: { label, values, summary }.
-export function Dropdown({ label, options, selected, onChange, width = 210, quick, defaultOpen = false }) {
+// `quick` adds a one-click preset: { label, values }. `kind` sets the button's wording (see dropdownSummary).
+export function Dropdown({ label, options, selected, onChange, width = 210, quick, kind = KIND_GENERIC, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
   const [cleared, setCleared] = useState(false);       // "Deselect all" was pressed and nothing is ticked yet (only while open)
   const ref = useRef(null);
@@ -59,12 +85,7 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
   }, [open]);
 
   const active = selected.length > 0;
-  const isQuick = !!quick && quick.values.length > 0 && sameSet(selected, quick.values);
-  const summary = cleared ? "Pick some…"
-    : !active ? "All"
-    : isQuick ? quick.summary
-    : selected.length <= 2 ? selected.join(", ")
-    : `${selected.length} selected`;
+  const summary = dropdownSummary(options, selected, cleared, kind);
   const ticked = (opt) => !cleared && (!active || selected.includes(opt));
   const allTicked = !cleared && !active;
 
@@ -121,7 +142,7 @@ export function Dropdown({ label, options, selected, onChange, width = 210, quic
 const linkBtn = { background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: 10, fontFamily: FONT, padding: 0 };
 
 export default function FilterBar({
-  allYears, allTypes, defaultYears = [], severityOptions = DEFAULT_SEVERITY_OPTIONS,
+  allYears, allTypes, defaultYears = [], dataYears = null, severityOptions = DEFAULT_SEVERITY_OPTIONS,
   filters, onFiltersChange,
   showHeatmap, onHeatmapToggle, showCircles = false, onCirclesToggle,
   filteredCount, totalCount,
@@ -144,7 +165,7 @@ export default function FilterBar({
       <div style={S.group}>
         <span style={S.label}>Year</span>
         <Dropdown label="years" options={allYears} selected={filters.years} onChange={v => set({ years: v })} width={250}
-          quick={{ label: "Last 5 Years", values: defaultYears, summary: "Last 5 years of data" }} />
+          quick={{ label: "Last 5 Years", values: defaultYears }} kind={{ ...YEAR_KIND, sequence: (dataYears || []).map(String) }} />
       </div>
 
       <div style={S.divider} />
@@ -162,7 +183,7 @@ export default function FilterBar({
 
       <div style={S.group}>
         <span style={S.label}>Impact Type</span>
-        <Dropdown label="impact types" options={allTypes} selected={filters.types} onChange={v => set({ types: v })} width={230} />
+        <Dropdown label="impact types" options={allTypes} selected={filters.types} onChange={v => set({ types: v })} width={230} kind={TYPE_KIND} />
       </div>
 
       <div style={S.divider} />

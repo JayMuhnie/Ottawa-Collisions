@@ -6,10 +6,10 @@ const WIDTH_PRESETS = [30, 50, 100];
 
 const small = { fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", textTransform: "uppercase", fontFamily: FONT };
 
-// Floating control card for the corridor tool: the list of lines, the width, and the intersection option.
+// Floating control card for the corridor tool: the list of lines and the width.
 export default function CorridorPanel({
-  corridors, drawing, widthM, wholeIntersections,
-  onAdd, onCancelDraw, onRemove, onClear, onWidth, onWhole,
+  corridors, drawing, widthM,
+  onAdd, onCancelDraw, onRemove, onClear, onWidth,
 }) {
   const [widthInput, setWidthInput] = useState(String(widthM));
   useEffect(() => { setWidthInput(String(widthM)); }, [widthM]);
@@ -67,7 +67,7 @@ export default function CorridorPanel({
       </div>
 
       <div style={{ ...small, marginBottom: 5 }}>Corridor Width</div>
-      <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
         {WIDTH_PRESETS.map(w => (
           <button key={w} onClick={() => onWidth(w)} style={chip(widthM === w)}>{w} m</button>
         ))}
@@ -86,12 +86,6 @@ export default function CorridorPanel({
         />
         <span style={{ fontSize: 10, color: "var(--text-dim)" }}>m</span>
       </div>
-
-      <label style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 11.5, cursor: "pointer", lineHeight: 1.35 }}>
-        <input type="checkbox" checked={wholeIntersections} onChange={e => onWhole(e.target.checked)}
-          style={{ accentColor: "var(--accent)", marginTop: 2 }} />
-        <span>Include the whole intersection when a corridor touches it</span>
-      </label>
     </div>
   );
 }

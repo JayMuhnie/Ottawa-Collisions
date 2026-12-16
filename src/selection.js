@@ -38,9 +38,9 @@ export async function selectInPolygon(poly) {
 }
 
 // Corridors: one or more drawn lines, each `widthM` wide in total. The records are the union over all lines
-// (a record near two lines is counted once). With wholeIntersections on (the default), every other record that
-// shares a location ID with a selected one is pulled in too and flagged out-of-area, as for circles and polygons.
-export async function selectInCorridors(corridors, widthM, { wholeIntersections = true } = {}) {
+// (a record near two lines is counted once). As for circles and polygons, every other record that shares a
+// location ID with a selected one is pulled in too and flagged out-of-area, so a location is never cut in part.
+export async function selectInCorridors(corridors, widthM) {
   const half = clampWidth(widthM) / 2;
   const lines = (corridors || []).filter(v => v && v.length >= 2);
   const boxes = lines.flatMap(v => segmentBboxes(v, half));
@@ -55,7 +55,7 @@ export async function selectInCorridors(corridors, widthM, { wholeIntersections 
     const c = f.geometry?.coordinates;
     return c && pointInCorridors(c[1], c[0], lines, half);
   });
-  return wholeIntersections ? expandWithSameLocations(spatial) : { features: spatial, outOfAreaIds: [] };
+  return expandWithSameLocations(spatial);
 }
 
 // What the user sees / counts / exports: filters first, then excluded locations removed.

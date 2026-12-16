@@ -104,7 +104,6 @@ export default function App() {
   const [drawMode, setDrawMode] = useState(DEFAULT_SELECTION_MODE !== "radius");   // actively drawing
   const [corridors, setCorridors] = useState([]);                 // drawn lines [[[lat,lng],...],...]
   const [corridorWidth, setCorridorWidth] = useState(DEFAULT_WIDTH_M);   // total width, metres
-  const [wholeIntersections, setWholeIntersections] = useState(true);
   const [polygon, setPolygon] = useState(null);      // committed polygon [[lat,lng],...]
 
   // Shared UI state
@@ -162,9 +161,9 @@ export default function App() {
       : selectionMode === "polygon" && polygon
       ? { type: "polygon", vertices: polygon }
       : selectionMode === "corridor" && corridors.length > 0
-      ? { type: "corridor", corridors, widthM: corridorWidth, wholeIntersections }
+      ? { type: "corridor", corridors, widthM: corridorWidth }
       : null,
-    [selectionMode, searchMarker, radiusKm, polygon, corridors, corridorWidth, wholeIntersections]
+    [selectionMode, searchMarker, radiusKm, polygon, corridors, corridorWidth]
   );
   // Out-of-area = shown on the map but outside the boundary that is drawn right now.
   const outOfAreaSet = useMemo(() => outOfAreaKeys(collisions, boundary), [collisions, boundary]);
@@ -234,7 +233,7 @@ export default function App() {
   }, []); // eslint-disable-line
 
   // ── Load via corridors ────────────────────────────────────────────
-  const loadCollisionsInCorridors = useCallback(async (lines, widthM, whole, restore = null) => {
+  const loadCollisionsInCorridors = useCallback(async (lines, widthM, restore = null) => {
     const isCurrent = latestRef.current();
     setLoading(true);
     setError(null);
@@ -246,7 +245,7 @@ export default function App() {
       resetState();
     }
     try {
-      const { features } = await selectInCorridors(lines, widthM, { wholeIntersections: whole });
+      const { features } = await selectInCorridors(lines, widthM);
       if (!isCurrent()) return;
       setCollisions(features);
       if (!restore) applyLastYears(features);
@@ -273,7 +272,7 @@ export default function App() {
           : selectionMode === "polygon" && polygon
           ? { boundary: { type: "polygon", vertices: polygon } }
           : selectionMode === "corridor" && corridors.length > 0
-          ? { boundary: { type: "corridor", corridors, widthM: corridorWidth, wholeIntersections } }
+          ? { boundary: { type: "corridor", corridors, widthM: corridorWidth } }
           : {}),
       };
       const date = new Date().toISOString().slice(0, 10);
@@ -283,7 +282,7 @@ export default function App() {
       setSavedMsg("saved");
       setTimeout(() => setSavedMsg(""), 2000);
     } catch { setSavedMsg("error"); setTimeout(() => setSavedMsg(""), 2000); }
-  }, [selectionMode, filters, excludedGeoIds, searchMarker, radiusKm, polygon, corridors, corridorWidth, wholeIntersections]);
+  }, [selectionMode, filters, excludedGeoIds, searchMarker, radiusKm, polygon, corridors, corridorWidth]);
 
   // Apply a settings object ({ boundary, filters, excludedGeoIds }) — from a settings file, a shared link
   // or the remembered last session. Loads the data for the boundary.
@@ -325,11 +324,10 @@ export default function App() {
       setSearchMarker(null);
       setCorridors(clean.corridors);
       setCorridorWidth(clean.widthM);
-      setWholeIntersections(clean.wholeIntersections);
       setFitRequest({ bounds: [[Math.min(...all.map(v => v[0])), Math.min(...all.map(v => v[1]))],
                                [Math.max(...all.map(v => v[0])), Math.max(...all.map(v => v[1]))]] });
       setLocationLabel(corridorLabel(clean.corridors.length, clean.widthM));
-      loadCollisionsInCorridors(clean.corridors, clean.widthM, clean.wholeIntersections, restore);
+      loadCollisionsInCorridors(clean.corridors, clean.widthM, restore);
     } else {
       // No boundary — just restore filters/exclusions to current data
       if (s.filters) setFilters(s.filters);
@@ -442,10 +440,10 @@ export default function App() {
   }, [loadCollisionsInPolygon]);
 
   // ── Corridor handlers ─────────────────────────────────────────────
-  const runCorridors = useCallback((lines, widthM, whole) => {
+  const runCorridors = useCallback((lines, widthM) => {
     if (lines.length === 0) { latestRef.current(); setCollisions([]); setLocationLabel(""); return; }
     setLocationLabel(corridorLabel(lines.length, widthM));
-    loadCollisionsInCorridors(lines, widthM, whole);
+    loadCollisionsInCorridors(lines, widthM);
   }, [loadCollisionsInCorridors]);
 
   const handleCorridorComplete = useCallback((rawVerts) => {
@@ -454,29 +452,25 @@ export default function App() {
     const next = [...corridors, verts];
     setCorridors(next);
     setDrawMode(false);
-    runCorridors(next, corridorWidth, wholeIntersections);
-  }, [corridors, corridorWidth, wholeIntersections, runCorridors]);
+    runCorridors(next, corridorWidth);
+  }, [corridors, corridorWidth, runCorridors]);
 
   const handleCorridorsChange = useCallback((lines) => {
     setCorridors(lines);
-    runCorridors(lines, corridorWidth, wholeIntersections);
-  }, [corridorWidth, wholeIntersections, runCorridors]);
+    runCorridors(lines, corridorWidth);
+  }, [corridorWidth, runCorridors]);
 
   const removeCorridor = (i) => {
     const next = corridors.filter((_, k) => k !== i);
     setCorridors(next);
-    runCorridors(next, corridorWidth, wholeIntersections);
+    runCorridors(next, corridorWidth);
   };
-  const clearCorridors = () => { setCorridors([]); setDrawMode(true); runCorridors([], corridorWidth, wholeIntersections); };
+  const clearCorridors = () => { setCorridors([]); setDrawMode(true); runCorridors([], corridorWidth); };
   const addCorridor = () => { if (corridors.length < MAX_CORRIDORS) setDrawMode(true); };
   const applyCorridorWidth = (w) => {
     const width = clampWidth(w);
     setCorridorWidth(width);
-    if (corridors.length > 0) runCorridors(corridors, width, wholeIntersections);
-  };
-  const applyWhole = (b) => {
-    setWholeIntersections(b);
-    if (corridors.length > 0) runCorridors(corridors, corridorWidth, b);
+    if (corridors.length > 0) runCorridors(corridors, width);
   };
 
   // ── Switch selection modes ────────────────────────────────────────
@@ -794,6 +788,7 @@ export default function App() {
         <FilterBar
           allYears={allYears}
           defaultYears={defaultYears}
+          dataYears={dataYears}
           allTypes={allTypes}
           severityOptions={severityOptions}
           filters={filters}
@@ -838,9 +833,9 @@ export default function App() {
 
           {selectionMode === "corridor" && (
             <CorridorPanel
-              corridors={corridors} drawing={drawMode} widthM={corridorWidth} wholeIntersections={wholeIntersections}
+              corridors={corridors} drawing={drawMode} widthM={corridorWidth}
               onAdd={addCorridor} onCancelDraw={() => setDrawMode(false)} onRemove={removeCorridor}
-              onClear={clearCorridors} onWidth={applyCorridorWidth} onWhole={applyWhole}
+              onClear={clearCorridors} onWidth={applyCorridorWidth}
             />
           )}
 

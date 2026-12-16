@@ -4,7 +4,7 @@
 //   ?m=radius&c=45.421500,-75.697200&r=250
 //   ?m=polygon&p=45.42,-75.70;45.42,-75.69;45.43,-75.69
 //   ?m=corridor&w=50&l=45.42,-75.70;45.43,-75.69&l=45.41,-75.71;45.42,-75.72   (w = total width in m; one l= per line;
-//                                                                              add n=0 to leave out whole intersections)
+//                                                                              an old n=0 is ignored)
 //   &y=2019&y=2020          years      &t=Angle           types
 //   &s=Fatal                severity   &i=pedestrian      involvement
 //   &x=gid:0002250          excluded locations
@@ -48,7 +48,6 @@ export function encodeState({ boundary, filters, excluded, view, display }) {
     q.set("m", "corridor");
     q.set("w", String(Math.round(clampWidth(boundary.widthM))));
     boundary.corridors.forEach(v => q.append("l", v.map(([la, ln]) => `${fix(la)},${fix(ln)}`).join(";")));
-    if (boundary.wholeIntersections === false) q.set("n", "0");
   } else return "";
   const f = filters || emptyFilters();
   Object.entries(FILTER_KEYS).forEach(([k, param]) => (f[k] || []).forEach(v => q.append(param, String(v))));
@@ -102,7 +101,7 @@ export function decodeState(search) {
     }
     const w = num(q.get("w"));
     if (!Number.isFinite(w)) return null;
-    boundary = { type: "corridor", corridors, widthM: clampWidth(w), wholeIntersections: q.get("n") !== "0" };
+    boundary = { type: "corridor", corridors, widthM: clampWidth(w) };     // an old n=0 (part intersections) is ignored
   } else return null;
 
   const filters = emptyFilters();
