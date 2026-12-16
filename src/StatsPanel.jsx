@@ -1,10 +1,10 @@
 import { useState } from "react";
 import {
-  BarChart, Bar, LineChart, Line,
+  LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { collisionSeverity, collisionTypeLabel, extractYear, getAllLocations, involvementFlags } from "./utils";
+import { collisionSeverity, extractYear, getAllLocations, involvementFlags } from "./utils";
 import RepeatLocations from "./RepeatLocations";
 import ScreeningPanel from "./ScreeningPanel";
 import SeverityPatterns from "./SeverityPatterns";
@@ -43,7 +43,7 @@ const TABS = [
   { id: "locations", label: "Filter Locations" },
 ];
 
-export default function StatsPanel({ collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, locationFeatures, dataYears, filtersActive }) {
+export default function StatsPanel({ wide = false, collisions, allCollisions, loading, onHighlightLocation, highlightGeoId, onExcludedChange, excludedGeoIds, screeningFeatures, locationFeatures, dataYears, filtersActive }) {
   const [tab, setTab] = useState("patterns");
 
   if (loading) {
@@ -98,17 +98,6 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
     .map(([year, count]) => ({ year, count }))
     .sort((a, b) => a.year.localeCompare(b.year));
 
-  // Collision type
-  const typeCounts = {};
-  props.forEach((p) => {
-    const t = collisionTypeLabel(p.Initial_Impact_Type);
-    if (t && t !== "Unknown") typeCounts[t] = (typeCounts[t] || 0) + 1;
-  });
-  const typeData = Object.entries(typeCounts)
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 8);
-
   const fatal = severityCounts["Fatal"] || 0;
   const major = severityCounts["Major Injury"] || 0;
   const minor = severityCounts["Minor/Minimal Injury"] || 0;         // the City's minimal + minor
@@ -147,6 +136,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
       <div data-testid="stats-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 2, paddingBottom: 12 }}>
         {tab === "patterns" ? (
           <ScreeningPanel
+            wide={wide}
             features={screeningFeatures || allCollisions || collisions}
             dataYears={dataYears}
             filtersActive={!!filtersActive}
@@ -155,7 +145,9 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
           />
         ) : tab === "stats" ? (
           <>
-            {/* KPIs */}
+            {/* KPIs: in the wide panel the severity tiles and the pedestrian/cyclist tiles share one row */}
+            <div data-testid="kpi-row" style={wide ? { display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8, alignItems: "start", marginBottom: 10 } : undefined}>
+            <div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginBottom: injuryUnknown > 0 ? 4 : 10 }}>
               {[
                 { label: "Total", value: collisions.length, color: "var(--text-strong)" },
@@ -178,9 +170,10 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
               </div>
             )}
 
+            </div>
             {/* Pedestrian / Cyclist KPIs */}
             {(pedCount > 0 || cycCount > 0) && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: wide ? 0 : 10 }}>
                 {[
                   { label: "Pedestrian", value: pedCount, fatal: pedFatal, color: "var(--green)" },
                   { label: "Cyclist", value: cycCount, fatal: cycFatal, color: "var(--green)" },
@@ -201,6 +194,8 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
               </div>
             )}
 
+            </div>
+
             {/* Year trend */}
             {yearData.length > 1 && (
               <div style={S.card}>
@@ -217,23 +212,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
               </div>
             )}
 
-            {/* Collision type */}
-            {typeData.length > 0 && (
-              <div style={S.card}>
-                <div style={S.sectionTitle}>Collision Type</div>
-                <ResponsiveContainer width="100%" height={Math.max(100, typeData.length * 26)}>
-                  <BarChart data={typeData} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "var(--text-dim)" }} />
-                    <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "var(--text)" }} width={120} />
-                    <Tooltip {...tooltipStyle} />
-                    <Bar dataKey="value" fill={accent} radius={[0, 3, 3, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-
-            {collisions.length > 0 && <SeverityPatterns collisions={collisions} />}
+            {collisions.length > 0 && <SeverityPatterns collisions={collisions} wide={wide} />}
 
             <div style={{ fontSize: 10, color: "var(--text-dim)", textAlign: "center", paddingBottom: 16, lineHeight: 1.7 }}>
               Source: City of Ottawa Open Data · Traffic Collisions 2017–present
@@ -242,6 +221,7 @@ export default function StatsPanel({ collisions, allCollisions, loading, onHighl
           </>
         ) : (
           <RepeatLocations
+            wide={wide}
             allLocations={allLocations}
             onHighlight={onHighlightLocation}
             highlightedGeoId={highlightGeoId}

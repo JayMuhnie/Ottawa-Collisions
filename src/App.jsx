@@ -56,6 +56,10 @@ export const SELECTION_MODES = [
 ];
 export const DEFAULT_SELECTION_MODE = "corridor";
 
+// The wide side panel: about half the window, within sensible limits
+export const WIDE_PANEL = "clamp(560px, 50vw, 900px)";
+const PANEL_WIDE_KEY = "ottawa-collisions-panel-wide";
+
 const RADIUS_PRESETS = [
   { label: "250m", km: 0.25 },
   { label: "500m", km: 0.5 },
@@ -82,6 +86,10 @@ export default function App() {
   }, [scheme, theme]);
   const narrow = useNarrowScreen(1100);
   const [panelOpen, setPanelOpen] = useState(false);   // side panel as a slide-over (narrow windows only)
+  // Wider side panel, toggled by the tab on its left edge (wide windows only); remembered in the browser
+  const [panelWide, setPanelWide] = useState(() => { try { return localStorage.getItem(PANEL_WIDE_KEY) === "1"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem(PANEL_WIDE_KEY, panelWide ? "1" : "0"); } catch { /* ignore */ } }, [panelWide]);
+  const wide = panelWide && !narrow;
   const [legendOpen, setLegendOpen] = useState(() => window.innerWidth >= 1100);
   const [fitRequest, setFitRequest] = useState(null);   // ask the map to frame a polygon that was loaded, not drawn
   const [radiusKm, setRadiusKm] = useState(0.25);
@@ -934,6 +942,18 @@ export default function App() {
             </div>
           )}
 
+          {/* Wide windows: tab on the panel's edge that widens / narrows it */}
+          {!narrow && (
+            <button data-testid="panel-expand" onClick={() => setPanelWide(w => !w)} aria-expanded={wide}
+              aria-label={wide ? "Shrink the side panel" : "Expand the side panel"} title={wide ? "Shrink panel" : "Expand panel"} style={{
+                position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", zIndex: 1100,
+                width: 20, height: 56, padding: 0, cursor: "pointer",
+                background: "var(--bg-panel)", color: "var(--text)", fontSize: 16, lineHeight: 1,
+                border: `1px solid ${border}`, borderRight: "none", borderRadius: "8px 0 0 8px",
+                boxShadow: "-2px 0 8px var(--shadow)", display: "flex", alignItems: "center", justifyContent: "center",
+              }}>{wide ? "›" : "‹"}</button>
+          )}
+
           {/* Narrow windows: button that opens the statistics panel */}
           {narrow && !panelOpen && (
             <button onClick={() => setPanelOpen(true)} aria-label="Open statistics panel" style={{
@@ -949,7 +969,8 @@ export default function App() {
 
         {/* Sidebar */}
         <aside aria-label="Statistics" style={{
-          width: narrow ? "min(340px, 92vw)" : 340, background: "var(--bg-panel)",
+          width: narrow ? "min(340px, 92vw)" : wide ? WIDE_PANEL : 340, background: "var(--bg-panel)",
+          transition: narrow ? undefined : "width 0.2s ease",
           borderLeft: `1px solid ${border}`,
           padding: "14px 12px",
           overflow: "hidden",
@@ -986,6 +1007,7 @@ export default function App() {
             </div>
           )}
           <StatsPanel
+            wide={wide}
             collisions={filteredCollisions}
             allCollisions={collisions}
             loading={loading}

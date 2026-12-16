@@ -94,6 +94,14 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 
 Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
 
+## Wide side panel
+
+On wide windows a small tab on the panel's left edge, halfway down (‹ / ›), switches the side panel between its normal width (340 px) and about half the window (560–900 px). The choice is remembered in the browser; on narrow windows the panel slides over the map as before and the tab is hidden. The map resizes with it. In the wide panel:
+
+- **Collision Patterns**: the location cards in two columns, with full names.
+- **Stats**: the six headline numbers in one row; the year trend; then the two Severity Patterns charts side by side under their All / Intersections / Mid-block switch. (The separate collision-type count chart was removed: Severity by Collision Type shows the same types with *n*.)
+- **Filter Locations**: a table (location, type, collisions, fatal, major, minor, injury level unknown, PDO, % injury), sorted by clicking any heading (again to reverse); excluded locations stay at the bottom. Click a row to highlight it on the map and list its collisions.
+
 ## Severity patterns (Stats tab and Excel)
 
 The Stats tab ends with **Severity Patterns**, switchable between **All**, **Intersections** and **Mid-block** (the City's naming: "A @ B" is an intersection, "A btwn B & C" or a Geo_ID starting "__" is mid-block; collisions with no location count under All only):

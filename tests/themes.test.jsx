@@ -130,8 +130,9 @@ describe("the Stats tab charts follow the colour scheme", () => {
     expect(stats).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(stats).not.toMatch(/rgba?\(/);
   });
-  it("the collision-type bars use the accent (the old cyan-and-blue palette is gone)", () => {
-    expect(stats).toMatch(/<Bar dataKey="value" fill=\{accent\}/);
+  it("the collision-type count chart is gone (Severity by Collision Type shows the same types with n), and so is the old palette", () => {
+    expect(stats).not.toMatch(/<BarChart|<Bar /);
+    expect(stats).not.toContain(">Collision Type<");
     expect(stats).not.toContain("CHART_PALETTE");
     expect(readFileSync(new URL("../src/utils.js", import.meta.url), "utf8")).not.toContain("CHART_PALETTE");
   });

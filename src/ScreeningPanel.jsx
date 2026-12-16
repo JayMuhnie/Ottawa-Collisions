@@ -74,7 +74,7 @@ function Detail({ loc }) {
   );
 }
 
-function Row({ loc, expanded, highlighted, onClick }) {
+function Row({ loc, wide = false, expanded, highlighted, onClick }) {
   return (
     <div data-testid="screening-row" data-flagged={loc.flagged ? "yes" : "no"} style={{
       background: "var(--surface-1)", borderRadius: 8, marginBottom: 6, padding: "8px 10px",
@@ -86,7 +86,7 @@ function Row({ loc, expanded, highlighted, onClick }) {
         textAlign: "left", color: "inherit", fontFamily: FONT,
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", marginBottom: 6 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={loc.name}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-strong)", ...(wide ? { lineHeight: 1.3 } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }} title={loc.name}>
             {loc.name}
           </span>
           <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>
@@ -108,7 +108,7 @@ function Row({ loc, expanded, highlighted, onClick }) {
 export const TIA_STANDARD = "City of Ottawa TIA Guidelines (2026)";
 export const TIA_STANDARD_SENTENCE = "City of Ottawa's Transportation Impact Assessment (TIA) Guidelines (2026)";
 
-export default function ScreeningPanel({ features, dataYears, filtersActive, onHighlightLocation, highlightGeoId }) {
+export default function ScreeningPanel({ wide = false, features, dataYears, filtersActive, onHighlightLocation, highlightGeoId }) {
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [limit, setLimit] = useState(PAGE);
@@ -172,10 +172,15 @@ export default function ScreeningPanel({ features, dataYears, filtersActive, onH
         <div style={{ fontSize: 12, color: "var(--text-dim)", textAlign: "center", padding: "14px 8px" }}>
           {totals.locations === 0 ? `No collisions in ${yearRuns(win.years)} in this selection.` : "No locations meet any of the criteria."}
         </div>
-      ) : visible.map(loc => (
-        <Row key={loc.key} loc={loc} expanded={expanded === loc.key} highlighted={highlightGeoId === loc.key}
-          onClick={() => { setExpanded(expanded === loc.key ? null : loc.key); onHighlightLocation?.(loc.key); }} />
-      ))}
+      ) : (
+        // Wide panel: two columns of cards, full location names
+        <div data-testid="screening-list" style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: 8, alignItems: "start" } : undefined}>
+          {visible.map(loc => (
+            <Row key={loc.key} loc={loc} wide={wide} expanded={expanded === loc.key} highlighted={highlightGeoId === loc.key}
+              onClick={() => { setExpanded(expanded === loc.key ? null : loc.key); onHighlightLocation?.(loc.key); }} />
+          ))}
+        </div>
+      )}
 
       {shown.length > visible.length && (
         <button onClick={() => setLimit(limit + PAGE)} style={{ ...linkBtn, display: "block", margin: "4px auto 8px" }}>

@@ -112,7 +112,7 @@ function LightWeatherGrid({ grid }) {
   );
 }
 
-export default function SeverityPatterns({ collisions }) {
+export default function SeverityPatterns({ collisions, wide = false }) {
   const [locType, setLocType] = useState("all");
   const counts = useMemo(() => ({
     all: collisions.length,
@@ -129,10 +129,10 @@ export default function SeverityPatterns({ collisions }) {
       <LocationTypeSwitch value={locType} onChange={setLocType} counts={counts} />
       {features.length === 0
         ? <div style={{ ...card, ...note }}>No {locType === "midblock" ? "mid-block" : "intersection"} collisions in this selection.</div>
-        : <>
+        : <div data-testid="severity-charts" style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "start" } : undefined}>
             <SeverityByType rows={rows} />
             <LightWeatherGrid grid={grid} />
-          </>}
+          </div>}
     </div>
   );
 }

@@ -1,8 +1,132 @@
 import { useState } from "react";
 import { collisionSeverity, SEVERITY_COLORS, collisionTypeLabel, extractYear } from "./utils";
+import { isMidblock } from "./reportTables.js";
 
 const border = "var(--border)";
 const accent = "var(--accent)";
+
+// The collisions at a location, one line each (date, type, severity)
+function CollisionList({ loc }) {
+  return (
+    <div style={{ borderTop: `1px solid ${border}`, padding: "8px 10px" }}>
+      {loc.features.map((f, j) => {
+        const p = f.properties || {};
+        const sev = collisionSeverity(p);
+        return (
+          <div key={j} style={{
+            display: "flex", gap: 8, alignItems: "center", padding: "4px 0",
+            borderBottom: j < loc.features.length - 1 ? `1px solid var(--surface-1)` : "none", fontSize: 11,
+          }}>
+            <div style={{ width: 6, height: 6, borderRadius: "50%", background: SEVERITY_COLORS[sev] || "#95a5a6", flexShrink: 0 }} />
+            <span style={{ color: "var(--text-dim)", width: 70, flexShrink: 0 }}>{p.Accident_Date || "N/A"}</span>
+            <span style={{ color: "var(--text)" }}>{collisionTypeLabel(p.Initial_Impact_Type)}</span>
+            <span style={{ color: SEVERITY_COLORS[sev] || "#95a5a6", marginLeft: "auto", flexShrink: 0 }}>{sev}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function IncludeBox({ isExcluded, onClick }) {
+  return (
+    <button onClick={(e) => { e.stopPropagation(); onClick(); }}
+      title={isExcluded ? "Click to include this location" : "Click to exclude this location"}
+      aria-label={isExcluded ? "Include this location" : "Exclude this location"}
+      style={{
+        width: 16, height: 16, borderRadius: 3, border: `1.5px solid ${isExcluded ? "var(--border-strong)" : accent}`,
+        background: isExcluded ? "transparent" : accent, cursor: "pointer", flexShrink: 0,
+        display: "flex", alignItems: "center", justifyContent: "center", padding: 0,
+      }}>
+      {!isExcluded && (
+        <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
+          <path d="M1.5 4.5L3.5 6.5L7.5 2.5" stroke="var(--on-accent)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      )}
+    </button>
+  );
+}
+
+// Wide panel: the locations as a table, sorted by any column (click a header; click again to reverse)
+export const TABLE_COLUMNS = [
+  { id: "name", label: "Location", value: l => l.name.replace(/\s*\([^)]*\)\s*$/, ""), text: true },
+  { id: "kind", label: "Type", value: l => (isMidblock(l) ? "Mid-block" : "Intersection"), text: true },
+  { id: "total", label: "Collisions", value: l => l.features.length },
+  { id: "fatal", label: "Fatal", value: l => l.fatal, color: "var(--red)" },
+  { id: "major", label: "Major", value: l => l.major, color: "var(--orange)" },
+  { id: "minor", label: "Minor", value: l => l.minor, color: "var(--yellow)", title: "Minor and minimal injuries" },
+  { id: "injuryUnknown", label: "Inj. unk.", value: l => l.injuryUnknown, title: "Injury, level unknown" },
+  { id: "pdo", label: "PDO", value: l => l.pdo, title: "Property damage only" },
+  { id: "injuryPct", label: "% Injury", value: l => (l.features.length ? (l.fatal + l.major + l.minor + l.injuryUnknown) / l.features.length : 0), pct: true },
+];
+
+export function sortLocations(locs, sort, excludedKeys) {
+  const col = TABLE_COLUMNS.find(c => c.id === sort.key) || TABLE_COLUMNS[2];
+  const dir = sort.dir === "asc" ? 1 : -1;
+  const sorted = [...locs].sort((a, b) => {
+    const va = col.value(a), vb = col.value(b);
+    const d = col.text ? String(va).localeCompare(String(vb)) : va - vb;
+    return d * dir || b.features.length - a.features.length || a.name.localeCompare(b.name);
+  });
+  // excluded locations stay at the bottom, as in the card list
+  return [...sorted.filter(l => !excludedKeys.has(l.key)), ...sorted.filter(l => excludedKeys.has(l.key))];
+}
+
+function LocationTable({ locations, highlightedGeoId, onHighlight, excludedGeoIds, onToggleExclude }) {
+  const [sort, setSort] = useState({ key: "total", dir: "desc" });
+  const [open, setOpen] = useState(null);
+  const rows = sortLocations(locations, sort, excludedGeoIds);
+  const th = { position: "sticky", top: 0, background: "var(--bg-panel)", fontSize: 10, fontWeight: 600, color: "var(--text-dim)",
+    padding: "6px 6px", borderBottom: `1px solid ${border}`, cursor: "pointer", whiteSpace: "nowrap", userSelect: "none", zIndex: 1 };
+  const td = { padding: "6px 6px", borderBottom: `1px solid ${border}`, fontSize: 11, verticalAlign: "top" };
+  const clickSort = (id) => setSort(s => ({ key: id, dir: s.key === id ? (s.dir === "asc" ? "desc" : "asc") : (TABLE_COLUMNS.find(c => c.id === id).text ? "asc" : "desc") }));
+  return (
+    <table data-testid="location-table" style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
+      <thead>
+        <tr>
+          <th style={{ ...th, cursor: "default", width: 22 }} />
+          {TABLE_COLUMNS.map(c => (
+            <th key={c.id} onClick={() => clickSort(c.id)} title={c.title || `Sort by ${c.label.toLowerCase()}`} data-sort={sort.key === c.id ? sort.dir : undefined}
+              aria-sort={sort.key === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+              style={{ ...th, textAlign: c.text ? "left" : "right", color: sort.key === c.id ? "var(--accent)" : th.color }}>
+              {c.label}{sort.key === c.id ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(loc => {
+          const isExcluded = excludedGeoIds.has(loc.key);
+          const hl = highlightedGeoId === loc.key;
+          const years = [...new Set(loc.features.map(f => extractYear(f.properties || {})).filter(Boolean))].sort();
+          return [
+            <tr key={loc.key} data-location={loc.key} onClick={() => { onHighlight(hl ? null : loc.key); setOpen(open === loc.key ? null : loc.key); }}
+              style={{ cursor: "pointer", opacity: isExcluded ? 0.45 : 1, background: hl ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent" }}>
+              <td style={td}><IncludeBox isExcluded={isExcluded} onClick={() => onToggleExclude(loc.key)} /></td>
+              {TABLE_COLUMNS.map(c => {
+                const v = c.value(loc);
+                return (
+                  <td key={c.id} style={{ ...td, textAlign: c.text ? "left" : "right", color: c.color && v ? c.color : c.id === "name" ? "var(--text-strong)" : "var(--text)",
+                    fontWeight: c.id === "name" || c.id === "total" ? 600 : 400 }}>
+                    {c.pct ? `${Math.round(v * 100)}%` : c.text ? v : v === 0 ? <span style={{ color: "var(--text-dim)" }}>—</span> : v}
+                    {c.id === "name" && (
+                      <div style={{ fontSize: 10, fontWeight: 400, color: "var(--text-dim)", marginTop: 2 }}>
+                        {years.join(", ")}{loc.nearbyCount > 0 ? ` · +${loc.nearbyCount} nearby match${loc.nearbyCount !== 1 ? "es" : ""}` : ""}
+                      </div>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>,
+            open === loc.key && (
+              <tr key={loc.key + ":list"}><td colSpan={TABLE_COLUMNS.length + 1} style={{ padding: 0, background: "var(--surface-1)" }}><CollisionList loc={loc} /></td></tr>
+            ),
+          ];
+        })}
+      </tbody>
+    </table>
+  );
+}
 
 function LocationCard({ loc, i, isHighlighted, onHighlight, isExcluded, onToggleExclude }) {
   const [expanded, setExpanded] = useState(false);
@@ -96,33 +220,12 @@ function LocationCard({ loc, i, isHighlighted, onHighlight, isExcluded, onToggle
       </div>
 
       {/* Expanded detail */}
-      {isRepeat && expanded && (
-        <div style={{ borderTop: `1px solid ${border}`, padding: "8px 10px" }}>
-          {loc.features.map((f, j) => {
-            const p = f.properties || {};
-            const sev = collisionSeverity(p);
-            const sevColors = SEVERITY_COLORS;
-            return (
-              <div key={j} style={{
-                display: "flex", gap: 8, alignItems: "center",
-                padding: "4px 0",
-                borderBottom: j < loc.features.length - 1 ? `1px solid var(--surface-1)` : "none",
-                fontSize: 11,
-              }}>
-                <div style={{ width: 6, height: 6, borderRadius: "50%", background: sevColors[sev] || "#95a5a6", flexShrink: 0 }} />
-                <span style={{ color: "var(--text-dim)", width: 70, flexShrink: 0 }}>{p.Accident_Date || "N/A"}</span>
-                <span style={{ color: "var(--text)" }}>{collisionTypeLabel(p.Initial_Impact_Type)}</span>
-                <span style={{ color: sevColors[sev] || "#95a5a6", marginLeft: "auto", flexShrink: 0 }}>{sev}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {isRepeat && expanded && <CollisionList loc={loc} />}
     </div>
   );
 }
 
-export default function RepeatLocations({ allLocations, onHighlight, highlightedGeoId, excludedGeoIds, onExcludedChange }) {
+export default function RepeatLocations({ wide = false, allLocations, onHighlight, highlightedGeoId, excludedGeoIds, onExcludedChange }) {
   const [repeatOnly, setRepeatOnly] = useState(false);
 
   const base = repeatOnly
@@ -194,6 +297,9 @@ export default function RepeatLocations({ allLocations, onHighlight, highlighted
           <div style={{ padding: "24px 0", color: "var(--text-dim)", fontSize: 12, textAlign: "center" }}>
             {repeatOnly ? "No repeat collision locations found." : "No locations found."}
           </div>
+        ) : wide ? (
+          <LocationTable locations={base} highlightedGeoId={highlightedGeoId} onHighlight={onHighlight}
+            excludedGeoIds={excludedGeoIds} onToggleExclude={handleToggleExclude} />
         ) : (
           displayed.map((loc, i) => (
             <LocationCard

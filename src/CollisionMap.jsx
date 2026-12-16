@@ -141,7 +141,14 @@ export default function CollisionMap({
     });
 
     mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
+    // Leaflet does not notice its box changing size (e.g. the side panel widening), which leaves grey gaps
+    // and wrong click positions; tell it whenever the container is resized.
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+      ro.observe(containerRef.current);
+    }
+    return () => { ro?.disconnect(); map.remove(); mapRef.current = null; };
   }, []); // eslint-disable-line
 
   // ── Basemap (follows the colour theme) ─────────────────────────────
