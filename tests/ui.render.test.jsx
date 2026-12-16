@@ -187,35 +187,24 @@ describe("Select all / Deselect all wording is the same everywhere", () => {
   });
 });
 
-describe("the top-bar controls share one size", () => {
+describe("the header is slim: name on the left, app controls on the right", () => {
   const { readFileSync } = require("node:fs");
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
   const app = read("App.jsx");
   const header = app.slice(app.indexOf("<header"), app.indexOf("</header>"));
-  it("the size tokens are defined once, in the theme CSS", () => {
-    const css = read("theme.css");
-    expect(css).toMatch(/--ctl-h:\s*32px/);
-    expect(css).toMatch(/--ctl-inner-h:\s*24px/);
+  it("holds the brand, Share & Save, Theme and a visible Log Out button, and nothing for the study area", () => {
+    expect(header).toContain("<Brand />");
+    expect(header).toContain("<ShareMenu");
+    expect(header).toContain("<ThemePicker");
+    expect(header).toMatch(/data-testid="logout"[\s\S]*?>Log Out<\/button>/);
+    expect(header).not.toMatch(/placeholder="Search|SELECTION_MODES|RADIUS_PRESETS|Study Area|STUDY AREA/);
   });
-  it("the search box, Search, Share & Save and Theme are all --ctl-h tall", () => {
-    expect(header.match(/height: "var\(--ctl-h\)"/g).length).toBeGreaterThanOrEqual(3);      // input, SEARCH, radius input
+  it("its controls share one height", () => {
+    expect(read("theme.css")).toMatch(/--ctl-h:\s*32px/);
     expect(read("ShareMenu.jsx")).toContain('height: "var(--ctl-h)"');
     expect(read("ThemePicker.jsx")).toContain('height: "var(--ctl-h)"');
-  });
-  it("the mode switch and the radius presets are segmented groups of the same height, with the same button size", () => {
-    expect(header.match(/<div style=\{segGroup\}>/g)).toHaveLength(2);
-    expect(header.match(/\.\.\.segBtn,/g).length).toBe(2);        // the selection modes and the radius presets (one JSX map each)
-    expect(app).toMatch(/const segGroup = \{[^}]*height: "var\(--ctl-h\)"/);
-    expect(app).toMatch(/const segBtn = \{ height: "var\(--ctl-inner-h\)"[^}]*fontSize: 12/);
-  });
-  it("the Polygon and Corridor header buttons use the same height and font", () => {
-    expect(header.match(/\.\.\.hdrBtn/g).length).toBeGreaterThanOrEqual(3);
-    expect(app).toMatch(/const hdrBtn = \{ height: "var\(--ctl-h\)"[^}]*fontSize: 12/);
-  });
-  it("no leftover one-off paddings or 11px fonts on header buttons", () => {
-    expect(header).not.toMatch(/padding: "(4px 10px|5px 8px|7px 14px|7px 12px|4px 6px)"/);
-    expect(read("ShareMenu.jsx")).not.toContain('padding: "6px 12px", fontSize: 11');
-    expect(read("ThemePicker.jsx")).not.toContain("height: 29");
+    expect(app).toMatch(/const hdrBtn = \{ height: "var\(--ctl-h\)"/);
+    expect(header).toContain("...hdrBtn");
   });
 });
 
@@ -223,14 +212,15 @@ describe("selection modes: corridor first and default, with plain-language label
   it("order, labels and default", async () => {
     const { readFileSync } = await import("node:fs");
     const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-    const ids = [...app.matchAll(/\{ id: "(corridor|polygon|radius)",\s+label: "([^"]+)"/g)].map(m => [m[1], m[2]]);
+    const modes = readFileSync(new URL("../src/studyArea.js", import.meta.url), "utf8");
+    const ids = [...modes.matchAll(/\{ id: "(corridor|polygon|radius)",\s+label: "([^"]+)"/g)].map(m => [m[1], m[2]]);
     expect(ids).toEqual([["corridor", "Street Corridor"], ["polygon", "Custom Area"], ["radius", "Point Radius"]]);
-    expect(app).toMatch(/export const DEFAULT_SELECTION_MODE = "corridor";/);
+    expect(modes).toMatch(/export const DEFAULT_SELECTION_MODE = "corridor";/);
     expect(app).toMatch(/useState\(DEFAULT_SELECTION_MODE\)/);
     expect(app).toMatch(/useState\(DEFAULT_SELECTION_MODE !== "radius"\)/);     // opens ready to draw
-    expect(app).toContain(">STUDY AREA</span>");
+    expect(app).toContain("<StudyAreaCard");
     expect(app).not.toMatch(/\( \) Radius|\[ \] Polygon|~ Corridor/);
-    expect(app).toContain("{drawing ? `✎ ${m.label}` : m.label}");             // the label stays visible while drawing
+    expect(readFileSync(new URL("../src/StudyAreaCard.jsx", import.meta.url), "utf8")).toContain("{isDrawing ? `✎ ${m.label}` : m.label}");   // the label stays visible while drawing
   });
 });
 
@@ -264,8 +254,7 @@ describe("labels name the thing, in Title Case", () => {
     expect(stats).toContain(">Collisions by Year<");
     expect(bar).toContain(">Road Users</span>");
     expect(bar).toMatch(/>Map Display<\/span>\s*<Chip[^>]*>Heat Map<\/Chip>/);
-    expect(app).toContain(">RADIUS</span>");
-    expect(app).toContain(">STUDY AREA</span>");
+    expect(app).toContain("<span style={cardLabel}>Radius</span>");
     expect(app).toMatch(/Statistics\{filteredCollisions\.length/);
     expect(loc).toContain(">Repeat Locations</button>");
     expect(loc).toContain('label: "Unknown Injury"');

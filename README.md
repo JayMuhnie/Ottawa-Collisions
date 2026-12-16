@@ -94,6 +94,10 @@ out-of-area records, filters, location exclusion, nearby-match, paging beyond 10
 
 Geo_ID is stored as text so leading zeros survive. The Excel library (exceljs) loads only when the button is used. The "Save as" dialog works in Chrome, Edge and Opera; other browsers download to the default folder.
 
+## Header and Study Area card
+
+The header holds only the app name (left) and Share & Save, Theme and Log Out (right), so it stays one slim row in every mode. The study area is set up in the **Study Area card** at the top left of the map: an address search (Enter or Search places a Point Radius there), the three modes (Street Corridor, Custom Area, Point Radius), and below them only the chosen mode's controls: the corridor list and width, the Custom Area's Redraw and Clear, or the Radius presets and custom distance. The ▴ button collapses the card to one line ("Study Area · Street Corridor"), remembered in the browser. The map's zoom buttons are at the bottom right.
+
 ## Labels
 
 Controls are named for what they are, in Title Case: the **Study Area** buttons (Street Corridor, Custom Area, Point Radius), the **Radius** distances, the filter groups (Year, Severity, Impact Type, **Road Users**, **Map Display**: Heat Map and Circles), and the side panel tabs **TIA Screening**, **Statistics** and **Locations**. Helper text stays in ordinary sentences.

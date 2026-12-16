@@ -60,7 +60,10 @@ export default function CollisionMap({
       center: [OTTAWA_CENTER.lat, OTTAWA_CENTER.lng],
       zoom: 13,
       doubleClickZoom: false,
+      zoomControl: false,
     });
+    // Zoom buttons at the bottom right: the top left holds the Study Area card
+    L.control.zoom({ position: "bottomright" }).addTo(map);
     layerGroupRef.current = L.layerGroup().addTo(map);
     searchLayerRef.current = L.layerGroup().addTo(map);
     highlightLayerRef.current = L.layerGroup().addTo(map);

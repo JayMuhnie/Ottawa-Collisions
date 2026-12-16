@@ -6,9 +6,10 @@ const WIDTH_PRESETS = [30, 50, 100];
 
 const small = { fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", textTransform: "uppercase", fontFamily: FONT };
 
-// Floating control card for the corridor tool: the list of lines and the width.
+// The corridor tool's controls: the list of lines and the width. `embedded`: shown inside the Study Area card
+// (no card of its own).
 export default function CorridorPanel({
-  corridors, drawing, widthM,
+  embedded = false, corridors, drawing, widthM,
   onAdd, onCancelDraw, onRemove, onClear, onWidth,
 }) {
   const [widthInput, setWidthInput] = useState(String(widthM));
@@ -26,7 +27,7 @@ export default function CorridorPanel({
   });
 
   return (
-    <div role="group" aria-label="Corridor tool" style={{
+    <div role="group" aria-label="Corridor tool" style={embedded ? { fontFamily: FONT, color: "var(--text)" } : {
       position: "absolute", top: 12, left: 60, zIndex: 1000, width: 248,
       background: "var(--bg-overlay)", border: "1px solid var(--border)", borderRadius: 10,
       padding: "10px 12px", backdropFilter: "blur(4px)", fontFamily: FONT, color: "var(--text)",

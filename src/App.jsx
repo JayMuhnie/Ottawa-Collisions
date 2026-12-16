@@ -3,6 +3,8 @@ import CollisionMap from "./CollisionMap";
 import StatsPanel from "./StatsPanel";
 import FilterBar from "./FilterBar";
 import ShareMenu from "./ShareMenu";
+import StudyAreaCard from "./StudyAreaCard";
+import { SELECTION_MODES, DEFAULT_SELECTION_MODE } from "./studyArea.js";
 import ExportExcelButton from "./ExportExcelButton";
 import CorridorPanel from "./CorridorPanel";
 import { DEFAULT_WIDTH_M, MAX_CORRIDORS, clampWidth, cleanLine } from "./corridor";
@@ -46,15 +48,10 @@ const border = "var(--border)";
 // Top-bar controls share one height (--ctl-h in theme.css). A segmented group is that tall too, and its buttons are --ctl-inner-h.
 const segGroup = { display: "flex", alignItems: "center", gap: 2, background: "var(--surface-1)", borderRadius: 6, padding: "0 3px", height: "var(--ctl-h)", boxSizing: "border-box", border: "1px solid var(--border)" };
 const segBtn = { height: "var(--ctl-inner-h)", padding: "0 10px", fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center" };
+const cardLabel = { fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" };
+const cardBtn = { height: 26, padding: "0 10px", fontSize: 11.5, borderRadius: 5, cursor: "pointer", background: "none", border: "1px solid var(--border-strong)", color: "var(--text)" };
 const hdrBtn = { height: "var(--ctl-h)", boxSizing: "border-box", padding: "0 12px", fontSize: 12, borderRadius: 6, cursor: "pointer", display: "inline-flex", alignItems: "center" };
 
-// The three ways to pick a study area, in the order they appear. Labels are plain words; the hover hint says how to use each.
-export const SELECTION_MODES = [
-  { id: "corridor", label: "Street Corridor", hint: "Click along one or more streets to draw a line; collisions near the line are selected. Double-click to finish." },
-  { id: "polygon",  label: "Custom Area",     hint: "Click points on the map to outline any shape; double-click to close it." },
-  { id: "radius",   label: "Point Radius",    hint: "Click the map or search an address; collisions within the chosen distance are selected." },
-];
-export const DEFAULT_SELECTION_MODE = "corridor";
 
 // The wide side panel: about half the window, within sensible limits
 export const WIDE_PANEL = "clamp(560px, 50vw, 900px)";
@@ -474,6 +471,15 @@ export default function App() {
   };
 
   // ── Switch selection modes ────────────────────────────────────────
+  // A Study Area button: the radius always resets to a circle; the active Custom Area button starts again
+  // once a shape is drawn; the active Street Corridor button does nothing.
+  const chooseMode = (id) => {
+    const on = selectionMode === id;
+    if (id === "radius") return switchToRadius();
+    if (id === "polygon") return on ? (drawMode ? undefined : clearPolygon()) : switchToPolygon();
+    if (!on) switchToCorridor();
+  };
+
   const switchToRadius = () => {
     setSelectionMode("radius");
     setDrawMode(false);
@@ -604,28 +610,8 @@ export default function App() {
       }}>
         <Brand />
         <div style={{ flex: 1 }} />
-
-        {/* Search */}
+        {/* App controls; the study area is set up in the card on the map */}
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <input
-            value={addressInput}
-            onChange={e => setAddressInput(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && handleSearch()}
-            placeholder="Search address or intersection…"
-            style={{
-              background: "var(--surface-2)", border: `1px solid ${border}`,
-              borderRadius: 6, color: "var(--text-strong)", padding: "0 12px",
-              height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, width: 200, outline: "none",
-            }}
-            onFocus={e => e.target.style.borderColor = accent}
-            onBlur={e => e.target.style.borderColor = border}
-          />
-          <button onClick={handleSearch} disabled={geocoding || loading} style={{
-            background: accent, border: "none", borderRadius: 6, color: "var(--on-accent)",
-            padding: "0 16px", height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, fontWeight: 700, cursor: "pointer",
-            letterSpacing: "0.06em", opacity: geocoding ? 0.7 : 1,
-          }}>{geocoding ? "…" : "SEARCH"}</button>
-
           <ShareMenu
             onCopyLink={copyLink} onSave={saveSettings} onLoad={loadSettings}
             canShare={!!boundary} message={savedMsg}
@@ -634,97 +620,10 @@ export default function App() {
           {/* Signs out this browser (handled by functions/_middleware.js) */}
           <form method="POST" action="/logout" style={{ margin: 0 }}>
             <button type="submit" data-testid="logout" title="Sign out of this browser" style={{
-              background: "none", border: "none", padding: "0 4px", height: "var(--ctl-h)",
-              color: "var(--text-dim)", fontSize: 11, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3,
+              background: "none", border: `1px solid ${border}`, ...hdrBtn, color: "var(--text)",
             }}>Log Out</button>
           </form>
         </div>
-
-        {/* How to pick the study area: corridor (default), drawn area, or a circle around a point */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }} role="group" aria-label="Study area">
-          <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>STUDY AREA</span>
-          <div style={segGroup}>
-            {SELECTION_MODES.map(m => {
-              const on = selectionMode === m.id;
-              const drawing = on && drawMode && m.id !== "radius";
-              const onClick = m.id === "radius" ? switchToRadius
-                : m.id === "polygon" ? (on ? (drawMode ? undefined : clearPolygon) : switchToPolygon)
-                : (on ? undefined : switchToCorridor);
-              return (
-                <button key={m.id} data-mode={m.id} aria-pressed={on} onClick={onClick} title={drawing ? `Drawing now. ${m.hint}` : m.hint} style={{
-                  background: on ? (drawing ? "var(--green)" : accent) : "none",
-                  border: "none", borderRadius: 4,
-                  color: on ? "var(--on-accent)" : "var(--text)",
-                  ...segBtn,
-                  fontWeight: on ? 700 : 400,
-                }}>{drawing ? `✎ ${m.label}` : m.label}</button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Radius controls — only in radius mode */}
-        {selectionMode === "radius" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <span style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--text-dim)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>RADIUS</span>
-            <div style={segGroup}>
-              {RADIUS_PRESETS.map(({ label, km }) => (
-                <button key={km} onClick={() => applyRadius(km)} style={{
-                  background: !isCustomRadius && radiusKm === km ? accent : "none",
-                  border: "none", borderRadius: 4,
-                  color: !isCustomRadius && radiusKm === km ? "var(--on-accent)" : "var(--text)",
-                  ...segBtn,
-                  fontWeight: !isCustomRadius && radiusKm === km ? 700 : 400,
-                }}>{label}</button>
-              ))}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-              <input
-                value={radiusInput}
-                onChange={e => setRadiusInput(e.target.value)}
-                onBlur={handleRadiusCommit}
-                onKeyDown={e => e.key === "Enter" && handleRadiusCommit()}
-                placeholder="e.g. 750"
-                title="Custom radius in metres"
-                style={{
-                  background: "var(--surface-2)",
-                  border: `1px solid ${isCustomRadius ? accent : border}`,
-                  borderRadius: 6, color: "var(--text-strong)",
-                  padding: "0 8px", height: "var(--ctl-h)", boxSizing: "border-box", fontSize: 12, width: 64,
-                  outline: "none", textAlign: "right",
-                  fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif",
-                }}
-                onFocus={e => e.target.style.borderColor = accent}
-              />
-              <span style={{ fontSize: 11, color: "var(--text-dim)" }}>m</span>
-            </div>
-          </div>
-        )}
-
-        {/* Polygon hint + controls */}
-        {selectionMode === "polygon" && drawMode && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ fontSize: 11, color: "var(--green)", fontFamily: "'Franklin Gothic Book', 'Franklin Gothic Medium', 'ITC Franklin Gothic', 'Arial Narrow', Arial, sans-serif" }}>
-              Click to add points · Double-click to finish
-            </div>
-            <button onClick={clearDraw} style={{
-              background: "rgba(231,76,60,0.15)", border: "1px solid rgba(231,76,60,0.4)",
-              ...hdrBtn, color: "var(--red)",
-            }}>✕ Clear</button>
-          </div>
-        )}
-        {selectionMode === "polygon" && !drawMode && polygon && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <button onClick={clearDraw} style={{
-              background: "none", border: `1px solid ${border}`,
-              color: "var(--text)", ...hdrBtn,
-            }}>Redraw</button>
-            <button onClick={clearDraw} style={{
-              background: "rgba(231,76,60,0.12)", border: "1px solid rgba(231,76,60,0.35)",
-              ...hdrBtn, color: "var(--red)",
-            }}>✕ Clear</button>
-          </div>
-        )}
       </header>
 
       {/* ── Error ────────────────────────────────────────────────── */}
@@ -831,13 +730,67 @@ export default function App() {
             highlightIds={highlightIds}
           />
 
-          {selectionMode === "corridor" && (
-            <CorridorPanel
-              corridors={corridors} drawing={drawMode} widthM={corridorWidth}
-              onAdd={addCorridor} onCancelDraw={() => setDrawMode(false)} onRemove={removeCorridor}
-              onClear={clearCorridors} onWidth={applyCorridorWidth}
-            />
-          )}
+          <StudyAreaCard
+            modes={SELECTION_MODES} mode={selectionMode} drawing={drawMode} onMode={chooseMode}
+            search={{ value: addressInput, onChange: setAddressInput, onSubmit: handleSearch, busy: geocoding || loading }}
+          >
+            {selectionMode === "corridor" && (
+              <CorridorPanel embedded
+                corridors={corridors} drawing={drawMode} widthM={corridorWidth}
+                onAdd={addCorridor} onCancelDraw={() => setDrawMode(false)} onRemove={removeCorridor}
+                onClear={clearCorridors} onWidth={applyCorridorWidth}
+              />
+            )}
+            {selectionMode === "radius" && (<>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <span style={cardLabel}>Radius</span>
+                <div style={{ ...segGroup, height: 28 }}>
+                  {RADIUS_PRESETS.map(({ label, km }) => (
+                    <button key={km} onClick={() => applyRadius(km)} style={{
+                      background: !isCustomRadius && radiusKm === km ? accent : "none",
+                      border: "none", borderRadius: 4,
+                      color: !isCustomRadius && radiusKm === km ? "var(--on-accent)" : "var(--text)",
+                      ...segBtn, height: 22, padding: "0 8px", fontSize: 11.5,
+                      fontWeight: !isCustomRadius && radiusKm === km ? 700 : 400,
+                    }}>{label}</button>
+                  ))}
+                </div>
+                <input
+                  value={radiusInput}
+                  onChange={e => setRadiusInput(e.target.value)}
+                  onBlur={handleRadiusCommit}
+                  onKeyDown={e => e.key === "Enter" && handleRadiusCommit()}
+                  placeholder="750"
+                  title="Custom radius in metres"
+                  aria-label="Custom radius in metres"
+                  style={{
+                    background: "var(--surface-2)", border: `1px solid ${isCustomRadius ? accent : border}`,
+                    borderRadius: 6, color: "var(--text-strong)", padding: "0 6px", height: 28, boxSizing: "border-box",
+                    fontSize: 12, width: 56, outline: "none", textAlign: "right",
+                  }}
+                  onFocus={e => e.target.style.borderColor = accent}
+                />
+                <span style={{ fontSize: 11, color: "var(--text-dim)" }}>m</span>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 6 }}>Click the map or search an address.</div>
+            </>)}
+            {selectionMode === "polygon" && (<>
+              {drawMode ? (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ fontSize: 11.5, color: "var(--green)", lineHeight: 1.4 }}>Click to add points. Double-click to finish.</span>
+                  <button onClick={clearDraw} style={{ ...cardBtn, color: "var(--red)", borderColor: "rgba(231,76,60,0.4)" }}>Clear</button>
+                </div>
+              ) : polygon ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ flex: 1, fontSize: 12 }}>{polygon.length} points</span>
+                  <button onClick={clearDraw} style={cardBtn}>Redraw</button>
+                  <button onClick={clearDraw} style={{ ...cardBtn, color: "var(--red)", borderColor: "rgba(231,76,60,0.4)" }}>Clear</button>
+                </div>
+              ) : (
+                <div style={{ fontSize: 11.5, color: "var(--text-dim)" }}>Click the map to start outlining an area.</div>
+              )}
+            </>)}
+          </StudyAreaCard>
 
           {/* Dot legend (collapsible) */}
           {!showHeatmap && !showCircles && !legendOpen && (
